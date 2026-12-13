@@ -59,6 +59,10 @@ const defaultSettings = {
   orderPrefix: 'ORD',
   invoicePrefix: 'INV',
   trackingBaseUrl: '',
+  carrierName: 'SMSA Express',
+  carrierTrackingUrlTemplate: 'https://www.smsaexpress.com/trackingdetails?tracknumbers={trackingNumber}',
+  trackingEmailEnabled: true,
+  freeShippingThreshold: 60,
   websiteBaseUrl: '',
   logoUrl: '',
   instagramUrl: 'https://www.instagram.com/fhonelstore/?hl=en',
@@ -251,8 +255,13 @@ const AdminSettings = ({ lang = 'ar' }) => {
       }
 
       const normalizedSmtp = normalizeNamecheapSmtpForm(formData);
+      const freeShippingThreshold = Number(formData.freeShippingThreshold);
       const nextPayload = {
         ...normalizedSmtp,
+        freeShippingThreshold: Number.isFinite(freeShippingThreshold) && freeShippingThreshold > 0 ? freeShippingThreshold : 0,
+        carrierName: String(formData.carrierName || '').trim(),
+        carrierTrackingUrlTemplate: String(formData.carrierTrackingUrlTemplate || '').trim(),
+        trackingEmailEnabled: formData.trackingEmailEnabled !== false,
         updatedAt: new Date().toISOString()
       };
 
@@ -536,6 +545,60 @@ const AdminSettings = ({ lang = 'ar' }) => {
                 placeholder="https://customcontroller.co/assets/logo.png"
                 style={fieldStyle}
               />
+            </label>
+          </div>
+
+          <div style={gridWide}>
+            <label style={{ display: 'grid', gap: '0.45rem', textAlign: adminAlign(isAr) }}>
+              <span>{isAr ? 'حد الشحن المجاني (د.ب)' : 'Free shipping threshold (BHD)'}</span>
+              <input
+                type="number"
+                min={0}
+                step="0.001"
+                name="freeShippingThreshold"
+                value={formData.freeShippingThreshold}
+                onChange={handleChange}
+                style={fieldStyle}
+              />
+              <span style={{ fontSize: '0.8rem', color: 'var(--admin-muted)' }}>
+                {isAr ? 'الطلبات التي يبلغ مجموعها هذا المبلغ أو أكثر شحنها مجاني. ضع 0 لإيقاف الميزة.' : 'Orders whose subtotal reaches this amount ship free. Set 0 to turn it off.'}
+              </span>
+            </label>
+            <label style={{ display: 'grid', gap: '0.45rem', textAlign: adminAlign(isAr) }}>
+              <span>{isAr ? 'شركة الشحن' : 'Shipping carrier'}</span>
+              <input
+                name="carrierName"
+                value={formData.carrierName}
+                onChange={handleChange}
+                placeholder="SMSA Express"
+                style={fieldStyle}
+              />
+            </label>
+          </div>
+
+          <div style={gridWide}>
+            <label style={{ display: 'grid', gap: '0.45rem', textAlign: adminAlign(isAr) }}>
+              <span>{isAr ? 'رابط تتبع شركة الشحن' : 'Carrier tracking URL template'}</span>
+              <input
+                name="carrierTrackingUrlTemplate"
+                value={formData.carrierTrackingUrlTemplate}
+                onChange={handleChange}
+                placeholder="https://www.smsaexpress.com/trackingdetails?tracknumbers={trackingNumber}"
+                style={fieldStyle}
+                dir="ltr"
+              />
+              <span style={{ fontSize: '0.8rem', color: 'var(--admin-muted)' }}>
+                {isAr ? '{trackingNumber} يُستبدل برقم الشحنة في رسالة التتبع.' : '{trackingNumber} is replaced with the shipment number in the tracking email.'}
+              </span>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', textAlign: adminAlign(isAr), alignSelf: 'center' }}>
+              <input
+                type="checkbox"
+                name="trackingEmailEnabled"
+                checked={formData.trackingEmailEnabled !== false}
+                onChange={handleChange}
+              />
+              <span>{isAr ? 'إرسال بريد للعميل تلقائياً عند إضافة رقم التتبع' : 'Email the customer automatically when a tracking number is added'}</span>
             </label>
           </div>
 

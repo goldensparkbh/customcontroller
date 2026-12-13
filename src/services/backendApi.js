@@ -131,6 +131,27 @@ export async function fetchGeoCurrency() {
   return res.json();
 }
 
+/** Public shop settings: { currency, freeShippingThreshold, freeShippingEnabled, shippingRates, basePrice, baseOriginalPrice, baseDiscount }. */
+export async function fetchShopSettings() {
+  const res = await fetch("/store-api/shop/settings");
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
+}
+
+/**
+ * Server-computed prices for a cart (same payload as /api/createOrder).
+ * Returns { success, quote: { subtotal, shippingCost, freeShipping, discountAmount, total, status, lines[] } }.
+ */
+export async function fetchOrderQuote(orderPayload) {
+  const res = await fetch("/api/quote", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(orderPayload || {})
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
+}
+
 export async function fetchPosCatalog() {
   const res = await fetch("/store-api/pos/catalog");
   if (!res.ok) throw new Error(await readError(res));
@@ -214,4 +235,12 @@ export async function adminUploadFile(file, opts = {}) {
     fd.append("imageProfile", opts.imageProfile);
   }
   return adminFetch("/admin-api/upload", { method: "POST", body: fd });
+}
+
+/** (Re)send the shipment tracking email for an order. Returns { ok, status, to, trackingNumber, error }. */
+export async function adminSendTrackingEmail(orderId, { force = true } = {}) {
+  return adminFetch(`/admin-api/orders/${encodeURIComponent(orderId)}/tracking-email`, {
+    method: "POST",
+    body: { force }
+  });
 }

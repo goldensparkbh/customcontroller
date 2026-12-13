@@ -5,25 +5,25 @@
  * table + DigitalOcean Spaces.
  *
  * Prereqs:
- *   DATABASE_URL                              — Postgres connection string
- *   GOOGLE_APPLICATION_CREDENTIALS           — path to Firebase service-account JSON OR
- *   FIREBASE_SERVICE_ACCOUNT_JSON          — literal JSON object string
+ *   DATABASE_URL                              - Postgres connection string
+ *   GOOGLE_APPLICATION_CREDENTIALS           - path to Firebase service-account JSON OR
+ *   FIREBASE_SERVICE_ACCOUNT_JSON          - literal JSON object string
  *
  * After migrating files set DO_SPACES_PUBLIC_BASE_URL (+ same DO_SPACES_KEY_PREFIX / migrated)
  * on the Express server so /store-api/configurator/catalog can rewrite Firebase download URLs → Spaces URLs.
  *
  * Optional Storage → Spaces:
  *   DO_SPACES_ENDPOINT, DO_SPACES_KEY, DO_SPACES_SECRET, DO_SPACES_BUCKET
- *   SKIP_SPACES_UPLOAD=1                     — omit Firebase Storage → Spaces step
- *   MIGRATE_REWRITE_DOWNLOAD_URL=true        — naive string rewrite in stored JSON (risky); default false.
+ *   SKIP_SPACES_UPLOAD=1                     - omit Firebase Storage → Spaces step
+ *   MIGRATE_REWRITE_DOWNLOAD_URL=true        - naive string rewrite in stored JSON (risky); default false.
  *
- * TLS (DigitalOcean Postgres — if you see SELF_SIGNED_CERT_IN_CHAIN):
- *   DATABASE_SSL_CA_PATH=./ca-certificate.crt   — CA from DB connection page (recommended)
- *   DATABASE_SSL_REJECT_UNAUTHORIZED=false    — migration-only; skips cert verify
+ * TLS (DigitalOcean Postgres - if you see SELF_SIGNED_CERT_IN_CHAIN):
+ *   DATABASE_SSL_CA_PATH=./ca-certificate.crt   - CA from DB connection page (recommended)
+ *   DATABASE_SSL_REJECT_UNAUTHORIZED=false    - migration-only; skips cert verify
  *
  * Incremental sync:
- *   MIGRATE_COLLECTIONS=orders,items     — only these top-level collections (comma-separated)
- *   SKIP_SPACES_UPLOAD=1                 — Firestore-only (faster for order/payment updates)
+ *   MIGRATE_COLLECTIONS=orders,items     - only these top-level collections (comma-separated)
+ *   SKIP_SPACES_UPLOAD=1                 - Firestore-only (faster for order/payment updates)
  */
 
 const fs = require("fs");
@@ -119,7 +119,7 @@ async function upsertDocument(pool, docSnap, stats) {
 }
 
 /*
- * Paginate — Firestore returns at most ~10k docs per query; large collections need pages.
+ * Paginate - Firestore returns at most ~10k docs per query; large collections need pages.
  */
 async function migrateCollection(collRef, pool, stats) {
   let last = null;

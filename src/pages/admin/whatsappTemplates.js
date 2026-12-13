@@ -35,7 +35,7 @@ const getFirstPreviewLinks = (order, origin) => {
     };
 };
 
-/** Shown in admin UI — Arabic + English hints */
+/** Shown in admin UI - Arabic + English hints */
 export const WHATSAPP_TEMPLATE_TAGS = [
     { tag: '{{customerName}}', en: 'Customer full name', ar: 'الاسم الكامل للعميل' },
     { tag: '{{orderNumber}}', en: 'Order number (e.g. #500001)', ar: 'رقم الطلب' },

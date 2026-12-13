@@ -9,6 +9,11 @@ import {
 } from '../../services/backendApi.js';
 import InventoryPricingEditor from './InventoryPricingEditor';
 import PartOptionsStockManager from './PartOptionsStockManager';
+import DiscountFieldsEditor, {
+    discountFormFromRecord,
+    discountPayloadFromForm,
+    emptyDiscountForm
+} from './DiscountFieldsEditor';
 import LoadingState from '../../components/LoadingState.jsx';
 import { i18n } from '../../i18n';
 import { adminAlign } from './adminUi.js';
@@ -142,6 +147,9 @@ const AdminParts = ({ lang = 'ar' }) => {
     const [baseInventoryDetails, setBaseInventoryDetails] = useState([]);
     const [baseQuantity, setBaseQuantity] = useState(0);
     const [isSavingBasePrice, setIsSavingBasePrice] = useState(false);
+    const [baseDiscount, setBaseDiscount] = useState(emptyDiscountForm);
+    const [partDiscount, setPartDiscount] = useState(emptyDiscountForm);
+    const [subDiscount, setSubDiscount] = useState(emptyDiscountForm);
 
     // Modal States
     const [showPartFormModal, setShowPartFormModal] = useState(false);
@@ -241,6 +249,7 @@ const AdminParts = ({ lang = 'ar' }) => {
                 });
                 setBaseInventoryDetails(hydrated);
                 setBaseQuantity(Number(gdata.quantity) || 0);
+                setBaseDiscount(discountFormFromRecord(gdata));
             }
         } catch (e) {
             console.error("Error fetching parts: ", e);
@@ -270,6 +279,7 @@ const AdminParts = ({ lang = 'ar' }) => {
                 price: inventoryPayload.price,
                 inventoryDetails: inventoryPayload.inventoryDetails,
                 quantity: inventoryPayload.quantity,
+                ...discountPayloadFromForm(baseDiscount),
                 updatedAt: new Date().toISOString()
             });
             setBaseQuantity(inventoryPayload.quantity);
@@ -295,6 +305,7 @@ const AdminParts = ({ lang = 'ar' }) => {
         setPartIconPreview('');
         setPartIconFile(null);
         setPartComponentType('regular');
+        setPartDiscount(emptyDiscountForm());
         setSelectedPart(null);
         setShowPartTypePickerModal(true);
     };
@@ -315,6 +326,7 @@ const AdminParts = ({ lang = 'ar' }) => {
         setPartComponentType(p.componentType || 'regular');
         setPartIconPreview(p.icon || '');
         setPartIconFile(null);
+        setPartDiscount(discountFormFromRecord(p));
         setShowPartFormModal(true);
     };
 
@@ -334,6 +346,7 @@ const AdminParts = ({ lang = 'ar' }) => {
                 priority: parseInt(partPriority, 10),
                 side: partSide,
                 componentType: partComponentType === 'premade' ? 'premade' : 'regular',
+                ...discountPayloadFromForm(partDiscount),
                 updatedAt: new Date().toISOString()
             };
             if (iconUrl) partData.icon = iconUrl;
@@ -432,6 +445,7 @@ const AdminParts = ({ lang = 'ar' }) => {
         setSubAllowsMultiple(false);
         setSubExclusiveGroup('');
         setSubDisablesColors(false);
+        setSubDiscount(emptyDiscountForm());
         setShowOptionFormModal(true);
     };
 
@@ -458,6 +472,7 @@ const AdminParts = ({ lang = 'ar' }) => {
         setSubDisablesColors(!!sub.disablesColors);
         setSubIncompatibleWith(Array.isArray(sub.incompatibleWith) ? sub.incompatibleWith : []);
         setSubPriority(sub.priority || 1);
+        setSubDiscount(discountFormFromRecord(sub));
         setShowOptionFormModal(true);
     };
 
@@ -529,7 +544,8 @@ const AdminParts = ({ lang = 'ar' }) => {
                 allowsMultiple: Boolean(subAllowsMultiple),
                 exclusiveGroup: String(subExclusiveGroup || '').trim(),
                 incompatibleWith: Array.isArray(subIncompatibleWith) ? subIncompatibleWith.filter(Boolean) : [],
-                priority: safeFiniteInt(subPriority, 1)
+                priority: safeFiniteInt(subPriority, 1),
+                ...discountPayloadFromForm(subDiscount)
             };
 
             if (isColorLikeOptionType(effectiveType)) {
@@ -693,6 +709,17 @@ const AdminParts = ({ lang = 'ar' }) => {
                     description={isAr ? 'حركات المخزون لوحدة التحكم الأساسي. يُخصم وحدة واحدة لكل طلب مخصص.' : 'Stock movements for the base controller unit. One unit is deducted per custom order.'}
                     lang={lang}
                 />
+
+                <div style={{ marginTop: '1rem' }}>
+                    <DiscountFieldsEditor
+                        value={baseDiscount}
+                        onChange={setBaseDiscount}
+                        isAr={isAr}
+                        title={isAr ? 'خصم وحدة التحكم الأساسي' : 'Base controller discount'}
+                        hint={isAr ? 'لا يُطبّق في وضع "ذراع العميل" لأن السعر الأساسي صفر.' : 'Not used in own-controller mode (base price is 0 there).'}
+                        previewPrice={basePrice}
+                    />
+                </div>
 
                 <div style={{ display: 'flex', justifyContent: isAr ? 'flex-start' : 'flex-end', marginTop: '1.25rem' }}>
                     <button
@@ -926,6 +953,15 @@ const AdminParts = ({ lang = 'ar' }) => {
                                         <option value="back">Back</option>
                                     </select>
                                 </div>
+                            </div>
+                            <div style={{ marginBottom: '1.5rem' }}>
+                                <DiscountFieldsEditor
+                                    value={partDiscount}
+                                    onChange={setPartDiscount}
+                                    isAr={isAr}
+                                    title={isAr ? 'خصم على كل خيارات هذا الجزء' : 'Discount for all options of this part'}
+                                    hint={isAr ? 'يُطبّق على كل خيار ليس له خصم خاص مفعّل.' : 'Applies to every option that has no active discount of its own.'}
+                                />
                             </div>
                             <div style={{ marginBottom: '1.5rem' }}>
                                 <label style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--admin-text-secondary)' }}>Icon Image: </label>
@@ -1307,6 +1343,17 @@ const AdminParts = ({ lang = 'ar' }) => {
                                         {subIconPreview && !subIconFile && <img src={subIconPreview} alt="Preview" style={{ height: '40px', marginTop: '0.5rem', display: 'block', background: 'var(--admin-hover)', padding: '4px', borderRadius: '4px' }} />}
                                     </div>
                                 ) : null}
+                            </div>
+
+                            <div style={{ marginBottom: '1.5rem' }}>
+                                <DiscountFieldsEditor
+                                    value={subDiscount}
+                                    onChange={setSubDiscount}
+                                    isAr={isAr}
+                                    title={isAr ? 'خصم هذا الخيار' : 'Discount for this option'}
+                                    hint={isAr ? 'إذا كان مفعّلاً يتقدّم على خصم الجزء.' : 'When active it replaces the part-level discount.'}
+                                    previewPrice={subSellPrice}
+                                />
                             </div>
 
                             <div style={{ marginBottom: '1.5rem' }}>

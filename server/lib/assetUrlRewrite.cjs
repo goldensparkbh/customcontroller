@@ -10,7 +10,7 @@ const DEFAULT_MIGRATED_ASSETS_PUBLIC_BASE_URL =
  * Rewrite legacy Firebase Storage download URLs embedded in migrated JSON documents
  * to DigitalOcean Spaces (or any S3 public base) URLs.
  *
- * Migrate script uploads with Key = `{DO_SPACES_KEY_PREFIX}/{firebaseObjectName}` — use
+ * Migrate script uploads with Key = `{DO_SPACES_KEY_PREFIX}/{firebaseObjectName}` - use
  * the same prefix here (often `migrated`).
  *
  * Also normalizes wrong origin Spaces URLs to CDN form:
@@ -18,10 +18,10 @@ const DEFAULT_MIGRATED_ASSETS_PUBLIC_BASE_URL =
  *   -> the configured public/CDN base plus /key
  *
  * Env:
- *   MIGRATED_ASSETS_PUBLIC_BASE_URL — preferred public root for migrated assets
- *   DO_SPACES_PUBLIC_BASE_URL  — alternate public root (e.g. https://bucket.fra1.digitaloceanspaces.com)
- *   DO_SPACES_KEY_PREFIX       — same as migration (default: migrated); alias DO_SPACES_LEGACY_MIGRATE_PREFIX
- *   REWRITE_FIREBASE_MEDIA_URLS — set `false` to disable (default when PUBLIC_BASE_URL set: on)
+ *   MIGRATED_ASSETS_PUBLIC_BASE_URL - preferred public root for migrated assets
+ *   DO_SPACES_PUBLIC_BASE_URL  - alternate public root (e.g. https://bucket.fra1.digitaloceanspaces.com)
+ *   DO_SPACES_KEY_PREFIX       - same as migration (default: migrated); alias DO_SPACES_LEGACY_MIGRATE_PREFIX
+ *   REWRITE_FIREBASE_MEDIA_URLS - set `false` to disable (default when PUBLIC_BASE_URL set: on)
  */
 
 function extractFirebaseStorageObjectPath(urlString) {
@@ -66,7 +66,7 @@ function rewriteFirebaseUrlsInString(urlString, config) {
   const trimmed = urlString.trim();
 
   /*
-   * Some fields join multiple URLs; split not supported — rewrite whole string only if it parses as firebase URL.
+   * Some fields join multiple URLs; split not supported - rewrite whole string only if it parses as firebase URL.
    */
   const objectPath = extractFirebaseStorageObjectPath(trimmed);
   if (objectPath) {
@@ -104,7 +104,7 @@ function rewriteFirebaseMediaDeep(value, config) {
 /*
  * True when Spaces is configured enough for `buildSpacesPublicUrl` to produce a
  * full public URL. Mirrors the fallbacks in spacesPublicUrl.cjs so the rewrite
- * activates on the same config that makes the /upload endpoint work — even when
+ * activates on the same config that makes the /upload endpoint work - even when
  * DO_SPACES_PUBLIC_BASE_URL is absent (only endpoint/CDN + bucket are set).
  */
 function hasSpacesPublicTarget(env) {

@@ -138,7 +138,7 @@ module.exports = function createAdminApi(pool, handlers) {
       if (!p) return res.status(400).json({ error: "bad_path" });
       const prevRow = await dao.getRow(pool, p);
       const merged = await dao.mergeShallow(pool, p, req.body && typeof req.body === "object" ? req.body : {});
-      await hooks.maybeRunOrderUpdate(handlers, prevRow?.data ?? null, merged, p);
+      await hooks.maybeRunOrderUpdate(handlers, prevRow?.data ?? null, merged, p, { req });
       if (p === "admin_settings/general") invalidateMaintenanceCache();
       if (p === "configurator_settings/general" && typeof handlers.maybeSendBaseControllerLowStockAlert === "function") {
         try {
@@ -168,7 +168,7 @@ module.exports = function createAdminApi(pool, handlers) {
       const incoming = req.body && typeof req.body.data === "object" ? req.body.data : {};
       await dao.replace(pool, p, incoming);
       const afterRow = await dao.getRow(pool, p);
-      await hooks.maybeRunOrderUpdate(handlers, prevRow?.data ?? null, afterRow?.data ?? {}, p);
+      await hooks.maybeRunOrderUpdate(handlers, prevRow?.data ?? null, afterRow?.data ?? {}, p, { req });
       if (p === "admin_settings/general") invalidateMaintenanceCache();
       res.json({ ok: true });
     } catch (err) {
@@ -238,12 +238,30 @@ module.exports = function createAdminApi(pool, handlers) {
         if (!p || typeof m.patch !== "object" || !m.patch) continue;
         const prevRow = await dao.getRow(pool, p);
         const merged = await dao.mergeShallow(pool, p, m.patch);
-        await hooks.maybeRunOrderUpdate(handlers, prevRow?.data ?? null, merged, p);
+        await hooks.maybeRunOrderUpdate(handlers, prevRow?.data ?? null, merged, p, { req });
       }
 
       res.json({ ok: true });
     } catch (err) {
       console.error("[batch]", err);
+      res.status(500).json({ error: String(err.message || err) });
+    }
+  });
+
+  /*
+   * Shipment tracking email: (re)send for the order's current tracking number.
+   * Body: { force?: boolean } (default true: resend even if already sent).
+   */
+  r.post("/orders/:orderId/tracking-email", requireAdmin, async (req, res) => {
+    try {
+      const orderId = String(req.params.orderId || "").trim();
+      if (!orderId || orderId.includes("/") || orderId.includes("..")) return res.status(400).json({ error: "bad_order_id" });
+      const force = !(req.body && req.body.force === false);
+      const result = await handlers.sendOrderTrackingEmail({ orderId, req, force });
+      const httpStatus = result.status === "order_not_found" ? 404 : 200;
+      res.status(httpStatus).json({ ok: result.status === "sent", ...result });
+    } catch (err) {
+      console.error("[tracking email]", err);
       res.status(500).json({ error: String(err.message || err) });
     }
   });
