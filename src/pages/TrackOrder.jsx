@@ -16,10 +16,18 @@ const trackMarkup = `
 </div>
 
 <style>
+  .order-details:empty, .order-items:empty { display: none; }
+  .track-carrier { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; font-weight: 700; text-decoration: none; color: #fff; background: #1f9bff; }
+  .track-empty { margin-top: 18px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 26px 12px 8px; }
+  .track-empty svg { width: 54px; height: 54px; color: #1f9bff; }
+  .track-empty p { margin: 0; max-width: 460px; line-height: 1.7; color: rgba(255,255,255,.75); }
+  .track-empty .track-empty__actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
+  .track-empty a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; font-weight: 700; text-decoration: none; color: #fff; border: 1px solid rgba(255,255,255,.18); }
+  .track-empty a.is-primary { border: 0; background: #1f9bff; }
   .track-shell {
     width: 100%;
     max-width: 1100px;
-    background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01));
+    background: #121828;
     padding: 18px 22px 24px;
     border: 1px solid rgba(255,255,255,0.08);
     border-radius: 18px;
@@ -171,7 +179,11 @@ const trackMarkup = `
     .steps-list { justify-content: center; }
   }
   @media (max-width: 640px) {
-    .steps-list { gap: 18px; }
+    .steps-list { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; margin-top: 18px; }
+    .step-card { min-height: 0; padding: 4px 0; gap: 8px; }
+    .step-icon-wrap { width: 92px; height: 92px; }
+    .step-icon { width: 84px; height: 84px; }
+    .track-shell { padding: 16px 14px 20px; }
   }
   @keyframes pulseRing {
     0% { transform: scale(0.95); opacity: 0.6; }
@@ -357,10 +369,28 @@ function getTranslatedStatus(status) {
   return status;
 }
 
+function showTrackHelp(notFound) {
+  setStatus("");
+  orderDetailsEl.innerHTML = "";
+  orderItemsEl.innerHTML = "";
+  const ar = navLang === "ar";
+  const lead = notFound
+    ? (ar ? "ما لقينا طلب بهذا الرابط. تأكد إنك فتحت الرابط كامل من الإيميل." : "We could not find an order for this link. Make sure you opened the full link from the email.")
+    : (ar ? "افتح رابط التتبع الموجود في الإيميل اللي وصلك بعد الطلب، وراح تشوف حالة ذراعك خطوة بخطوة." : "Open the tracking link from the email you received after ordering to follow your controller step by step.");
+  stepsListEl.innerHTML =
+    '<div class="track-empty">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>' +
+    '<p>' + lead + ' ' + (ar ? "تحتاج مساعدة؟ تواصل معنا ونخبرك." : "Need help? Contact us and we will tell you.") + '</p>' +
+    '<div class="track-empty__actions">' +
+    '<a class="is-primary" href="https://wa.me/97333699393" target="_blank" rel="noopener">' + (ar ? "واتساب" : "WhatsApp") + '</a>' +
+    '<a href="/contact">' + (ar ? "تواصل معنا" : "Contact us") + '</a>' +
+    '</div></div>';
+}
+
 async function load() {
   const orderId = getOrderId();
   if (!orderId) {
-    setStatus(t("trackNoOrderId"));
+    showTrackHelp(false);
     return;
   }
   setStatus(t("trackLoadingPrefix") + orderId + " ...");
@@ -399,6 +429,18 @@ async function load() {
       item.appendChild(v);
       orderDetailsEl.appendChild(item);
     });
+    const carrierUrl = order.shipping && order.shipping.carrierTrackingUrl;
+    if (carrierUrl && String(carrierUrl).indexOf("https://") === 0) {
+      const ar = navLang === "ar";
+      const carrier = (order.shipping && order.shipping.carrierName) || (ar ? "شركة الشحن" : "the carrier");
+      const a = document.createElement("a");
+      a.className = "track-carrier";
+      a.href = carrierUrl;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = (ar ? "تتبّع الشحنة عند " : "Track the parcel with ") + carrier;
+      orderDetailsEl.appendChild(a);
+    }
 
     // render line items
     const items = Array.isArray(order.items) ? order.items : [];
@@ -477,7 +519,8 @@ async function load() {
     setStatus(getTranslatedStatus(status));
   } catch (err) {
     console.error(err);
-    setStatus(t("trackFailedPrefix") + err.message);
+    if (/HTTP 404/.test(String(err && err.message))) showTrackHelp(true);
+    else setStatus(t("trackFailedPrefix") + err.message);
   }
 }
 

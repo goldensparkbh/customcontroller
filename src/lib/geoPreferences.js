@@ -90,7 +90,7 @@ export function setSessionCurrency(currencyCode) {
 
 /**
  * Detect visitor country/currency from IP for this browser session only.
- * @param {{ force?: boolean }} [opts] — force re-detect (e.g. when opening configurator)
+ * @param {{ force?: boolean }} [opts] - force re-detect (e.g. when opening configurator)
  * @returns {Promise<{ country: string, currency: string, applied: boolean }>}
  */
 export async function bootstrapGeoPreferences({ force = false } = {}) {

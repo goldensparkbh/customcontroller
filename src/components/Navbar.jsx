@@ -1,186 +1,157 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { i18n } from '../i18n';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { adminMe } from '../services/backendApi.js';
-import CurrencySelect from './CurrencySelect.jsx';
 import { readCartCount } from '../utils/shopCart.js';
+import { useCurrency } from '../context/CurrencyContext.jsx';
+import { useLang } from '../context/LangContext.jsx';
+import { CURRENCIES } from '../lib/currencies.js';
+import { BRAND } from '../lib/brand.js';
+import Flag from './Flag.jsx';
 
 const NAV_ITEMS = [
-    { to: '/', key: 'navHome', end: true },
-    { to: '/configurator', key: 'navCustomize', end: true },
-    { to: '/contact', key: 'navContactUs' }
+  { to: '/', key: 'navHome', end: true },
+  { to: '/configurator', key: 'navCustomize' },
+  { to: '/artists', key: 'ccNavReady' },
+  { to: '/contact', key: 'navContactUs' },
 ];
 
+function GlobeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" />
+    </svg>
+  );
+}
+
+function CartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 3.5h2.6l2.3 11a2 2 0 0 0 2 1.6h8.1a2 2 0 0 0 1.9-1.5l1.6-6.9H6" />
+      <circle cx="10" cy="20" r="1.4" /><circle cx="17.5" cy="20" r="1.4" />
+    </svg>
+  );
+}
+
+export function CurrencyPill({ className = '' }) {
+  const { currency, setCurrency, ratesLoading } = useCurrency();
+  const { t } = useLang();
+  return (
+    <label className={`cc-pill cc-currency ${className}`}>
+      <Flag code={currency} />
+      <span>{currency}</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" style={{ width: 14, height: 14, opacity: 0.7 }}><path d="m6 9 6 6 6-6" /></svg>
+      <select
+        aria-label={t('ccCurrency')}
+        value={currency}
+        disabled={ratesLoading}
+        onChange={(e) => setCurrency(e.target.value)}
+      >
+        {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+      </select>
+    </label>
+  );
+}
+
 const Navbar = () => {
-    const navigate = useNavigate();
-    const location = useLocation();
-    const [lang, setLang] = useState(localStorage.getItem('ez_lang') || 'ar');
-    const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
-    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-    const [cartCount, setCartCount] = useState(readCartCount);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { t, lang, toggleLang } = useLang();
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [cartCount, setCartCount] = useState(readCartCount);
 
-    const dict = i18n[lang] || i18n.ar || {};
-    const t = (key) => dict[key] || key;
+  useEffect(() => {
+    let alive = true;
+    adminMe().then((j) => { if (alive) setIsAdmin(Boolean(j && j.ok && j.email)); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
-    useEffect(() => {
-        document.documentElement.lang = lang;
-        document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  useEffect(() => {
+    setOpen(false);
+    setCartCount(readCartCount());
+  }, [location.pathname]);
 
-        if (typeof window !== 'undefined') {
-            window.__CONFIG_LANG__ = lang;
-        }
-
-        const currentDict = i18n[lang] || i18n.ar;
-        document.querySelectorAll('[data-i18n]').forEach((el) => {
-            const key = el.getAttribute('data-i18n');
-            if (currentDict[key]) el.textContent = currentDict[key];
-        });
-        document.querySelectorAll('[data-i18n-html]').forEach((el) => {
-            const key = el.getAttribute('data-i18n-html');
-            if (currentDict[key]) el.innerHTML = currentDict[key];
-        });
-    }, [lang]);
-
-    useEffect(() => {
-        let alive = true;
-        (async () => {
-            try {
-                const j = await adminMe();
-                if (alive) setIsAdminAuthenticated(Boolean(j && j.ok && j.email));
-            } catch {
-                if (alive) setIsAdminAuthenticated(false);
-            }
-        })();
-        return () => {
-            alive = false;
-        };
-    }, []);
-
-    useEffect(() => {
-        setIsMobileMenuOpen(false);
-        setCartCount(readCartCount());
-    }, [location.pathname]);
-
-    useEffect(() => {
-        const syncCart = () => setCartCount(readCartCount());
-        window.addEventListener('ez-cart-change', syncCart);
-        window.addEventListener('storage', syncCart);
-        return () => {
-            window.removeEventListener('ez-cart-change', syncCart);
-            window.removeEventListener('storage', syncCart);
-        };
-    }, []);
-
-    useEffect(() => {
-        document.body.classList.toggle('mobile-nav-open', isMobileMenuOpen);
-        return () => document.body.classList.remove('mobile-nav-open');
-    }, [isMobileMenuOpen]);
-
-    const toggleLanguage = () => {
-        const newLang = lang === 'ar' ? 'en' : 'ar';
-        setLang(newLang);
-        localStorage.setItem('ez_lang', newLang);
-        window.dispatchEvent(new CustomEvent('ez-lang-change', { detail: { lang: newLang } }));
-
-        if (window.location.pathname.startsWith('/configurator') || window.location.pathname === '/local') {
-            window.location.reload();
-        }
+  useEffect(() => {
+    const sync = () => setCartCount(readCartCount());
+    window.addEventListener('ez-cart-change', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('ez-cart-change', sync);
+      window.removeEventListener('storage', sync);
     };
+  }, []);
 
-    const closeMobileMenu = () => setIsMobileMenuOpen(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
-    return (
-        <>
-            <nav className="global-navbar">
-                <div
-                    className="nav-logo"
-                    onClick={() => navigate('/')}
-                    style={{ cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-                >
-                    <span className="nav-logo-mark" role="img" aria-label="Custom Controller"></span>
-                </div>
+  const isActive = (item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to));
 
-                <div className="global-nav-links" role="navigation" aria-label="Main">
-                    {NAV_ITEMS.map((item) => (
-                        <NavLink
-                            key={item.to}
-                            to={item.to}
-                            end={Boolean(item.end)}
-                            className={({ isActive }) => `global-nav-link${isActive ? ' is-active' : ''}`}
-                        >
-                            {t(item.key)}
-                        </NavLink>
-                    ))}
-                </div>
+  return (
+    <>
+      <a className="cc-skip" href="#cc-main">{t('ccSkip')}</a>
+      <header className="cc-nav">
+        <div className="cc-nav__inner">
+          <Link to="/" className="cc-nav__logo" aria-label={BRAND.name}>
+            <img src={BRAND.logo} alt={BRAND.name} width="161" height="34" />
+          </Link>
 
-                <div className="nav-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    <CurrencySelect />
-                    {isAdminAuthenticated && (
-                        <button
-                            onClick={() => navigate('/pos')}
-                            className="pos-nav-btn"
-                            type="button"
-                        >
-                            POS
-                        </button>
-                    )}
-                    <button
-                        onClick={toggleLanguage}
-                        className="lang-toggle-btn"
-                        type="button"
-                    >
-                        {lang === 'ar' ? 'EN' : 'AR'}
-                    </button>
-                    <button
-                        className="nav-cart-btn"
-                        type="button"
-                        aria-label={lang === 'ar' ? 'السلة' : 'Cart'}
-                        onClick={() => navigate('/cart')}
-                    >
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M6 6h15l-1.5 9h-12L6 6Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-                            <path d="M6 6 5 3H2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                            <circle cx="9" cy="20" r="1.4" fill="currentColor" />
-                            <circle cx="18" cy="20" r="1.4" fill="currentColor" />
-                        </svg>
-                        {cartCount > 0 && <span className="nav-cart-badge">{cartCount}</span>}
-                    </button>
-                    <button
-                        className="nav-menu-btn global-nav-menu-btn"
-                        type="button"
-                        aria-label={lang === 'ar' ? 'القائمة' : 'Menu'}
-                        aria-expanded={isMobileMenuOpen}
-                        onClick={() => setIsMobileMenuOpen((open) => !open)}
-                    >
-                        <span />
-                        <span />
-                        <span />
-                    </button>
-                </div>
-            </nav>
+          <nav className="cc-nav__links" aria-label="Main">
+            {NAV_ITEMS.map((item) => (
+              <NavLink key={item.to} to={item.to} end={Boolean(item.end)} className={`cc-nav__link${isActive(item) ? ' is-active' : ''}`}>
+                {t(item.key)}
+              </NavLink>
+            ))}
+          </nav>
 
-            <div
-                className={`global-mobile-overlay ${isMobileMenuOpen ? 'open' : ''}`}
-                onClick={closeMobileMenu}
-            />
-            <aside
-                className={`global-mobile-drawer ${isMobileMenuOpen ? 'open' : ''}`}
-                aria-hidden={!isMobileMenuOpen}
+          <div className="cc-nav__actions">
+            <CurrencyPill className="cc-hide-sm" />
+            <button type="button" className="cc-pill cc-hide-sm" onClick={toggleLang} aria-label={lang === 'ar' ? 'Switch to English' : 'التبديل للعربية'}>
+              <GlobeIcon />
+              <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
+            </button>
+            {isAdmin && (
+              <button type="button" className="cc-pill cc-hide-sm" onClick={() => navigate('/pos')}>POS</button>
+            )}
+            <Link to="/cart" className="cc-pill cc-cart-btn" aria-label={`${t('ccCart')} (${cartCount})`}>
+              <CartIcon />
+              {cartCount > 0 && <span key={cartCount} className="cc-cart-badge">{cartCount}</span>}
+            </Link>
+            <button
+              type="button"
+              className="cc-pill cc-burger"
+              aria-label={t('ccMenu')}
+              aria-expanded={open}
+              aria-controls="cc-drawer"
+              onClick={() => setOpen((v) => !v)}
             >
-                {NAV_ITEMS.map((item) => (
-                    <NavLink
-                        key={item.to}
-                        to={item.to}
-                        end={Boolean(item.end)}
-                        className={({ isActive }) => `global-mobile-link${isActive ? ' is-active' : ''}`}
-                        onClick={closeMobileMenu}
-                    >
-                        {t(item.key)}
-                    </NavLink>
-                ))}
-            </aside>
-        </>
-    );
+              <span />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div id="cc-drawer" className={`cc-drawer${open ? ' is-open' : ''}`} aria-hidden={!open}>
+        {NAV_ITEMS.map((item) => (
+          <NavLink key={item.to} to={item.to} end={Boolean(item.end)} className={isActive(item) ? 'is-active' : ''} tabIndex={open ? 0 : -1}>
+            {t(item.key)}
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" style={{ transform: lang === 'ar' ? 'scaleX(-1)' : 'none' }} aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+          </NavLink>
+        ))}
+        <NavLink to="/trackorder" tabIndex={open ? 0 : -1}>{t('ccNavTrack')}</NavLink>
+        <div className="cc-drawer__row">
+          <CurrencyPill />
+          <button type="button" className="cc-pill" onClick={toggleLang} tabIndex={open ? 0 : -1}>
+            <GlobeIcon />
+            <span>{t('ccLangLabel')}</span>
+          </button>
+        </div>
+      </div>
+    </>
+  );
 };
 
 export default Navbar;

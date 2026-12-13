@@ -82,8 +82,12 @@ export function CurrencyProvider({ children }) {
       const bhd = Number(bhdAmount);
       const safe = Number.isFinite(bhd) ? bhd : 0;
       const rate = Number(rates[currency]);
-      const converted =
-        currency === BASE_CURRENCY ? safe : Number.isFinite(rate) && rate > 0 ? safe * rate : safe;
+      // No usable rate (rates still loading or the rates API failed): show the real BHD amount
+      // instead of the BHD number with another currency's label.
+      if (currency !== BASE_CURRENCY && !(Number.isFinite(rate) && rate > 0)) {
+        return formatConvertedAmount(safe, BASE_CURRENCY, { lang });
+      }
+      const converted = currency === BASE_CURRENCY ? safe : safe * rate;
       return formatConvertedAmount(converted, currency, { lang });
     },
     [currency, rates, lang]

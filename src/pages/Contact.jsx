@@ -63,20 +63,6 @@ function ContactPage() {
           <div className="contact-meta" dangerouslySetInnerHTML={{ __html: t('contactMeta') }} />
         </div>
       </section>
-
-      <footer className="footer">
-        <div className="footer-content">
-          <div className="footer-links">
-            <button onClick={() => navigate('/privacy')} className="nav-link" type="button">{t('footerPrivacy')}</button>
-            <button onClick={() => navigate('/terms')} className="nav-link" type="button">{t('footerTerms')}</button>
-            <button onClick={() => navigate('/returns')} className="nav-link" type="button">{t('footerReturns')}</button>
-          </div>
-          <div className="footer-copyright">
-            <span>{t('footerText')}</span>
-            <span> {new Date().getFullYear()}</span>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

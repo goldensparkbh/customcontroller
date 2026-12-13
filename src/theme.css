@@ -1,37 +1,65 @@
 /*
- * Storefront default: dark UI with lighter charcoal / blue-gray surfaces
- * (softer than near-black #05060a). Use body.theme-light for the bright alternate.
+ * Storefront theme tokens (2026 redesign): deep navy night, electric blue → magenta accents.
+ * Legacy pages read these variables, so changing them here re-skins the whole storefront.
+ * body.theme-light keeps the bright alternate.
  */
 
 :root {
-  --page-bg: radial-gradient(circle at 30% 20%, #4a5568 0%, #3d4456 38%, #2c3140 72%, #252a36 100%);
-  --color-text: #e8edf5;
-  --color-text-muted: rgba(232, 237, 245, 0.72);
-  --accent1: #2f9fff;
-  --accent2: #e8486a;
-  --accent3: #e8486a;
-  --accent-glow: #2f9fff;
-  --card-bg: rgba(42, 48, 60, 0.94);
-  --border-subtle: rgba(255, 255, 255, 0.11);
-  --nav-link-color: var(--accent1);
+  --cc-bg: #0b0f1a;
+  --cc-bg-2: #0f1422;
+  --cc-surface: #121828;
+  --cc-surface-2: #182033;
+  --cc-border: #222b40;
+  --cc-border-strong: #34405c;
+  --cc-text: #eef2ff;
+  --cc-muted: #95a0b8;
+  --cc-blue: #1f9bff;
+  --cc-cyan: #1f9bff;
+  --cc-violet: #1f9bff;
+  --cc-pink: #ef3a4a;
+  --cc-green: #2ee59d;
+  --cc-amber: #ffb648;
+  --cc-grad: #1f9bff; /* one solid brand colour: no gradients anywhere */
+  --cc-blue-hover: #1689e6;
+  --cc-red: #ef3a4a;
+  --cc-grad-soft: rgba(31, 155, 255, 0.12);
+  --cc-glow-blue: 0 0 0 1px #1f9bff;
+  --cc-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  --cc-radius: 14px;
+  --cc-radius-sm: 10px;
+  --cc-font: "Titillium Web", "Cairo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cc-font-ar: "Cairo", "Titillium Web", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cc-nav-h: 68px;
+
+  /* legacy variable names, mapped onto the new palette */
+  --page-bg: #0b0f1a;
+  --color-text: var(--cc-text);
+  --color-text-muted: var(--cc-muted);
+  --accent1: var(--cc-blue);
+  --accent2: var(--cc-pink);
+  --accent3: var(--cc-pink);
+  --accent-glow: var(--cc-blue);
+  --card-bg: #121828;
+  --border-subtle: var(--cc-border);
+  --nav-link-color: var(--cc-text);
   --nav-link-hover-border: rgba(255, 255, 255, 0.5);
-  --nav-pill-bg: rgba(255, 255, 255, 0.08);
-  --nav-pill-border: rgba(255, 255, 255, 0.14);
-  --nav-bg: linear-gradient(180deg, rgba(52, 58, 72, 0.98), rgba(36, 40, 50, 0.98));
-  --nav-border: rgba(255, 255, 255, 0.1);
+  --nav-pill-bg: rgba(255, 255, 255, 0.06);
+  --nav-pill-border: rgba(255, 255, 255, 0.12);
+  --nav-bg: rgba(8, 13, 30, 0.82);
+  --nav-border: rgba(255, 255, 255, 0.08);
   --nav-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
-  --top-nav-bg: linear-gradient(180deg, rgba(70, 78, 96, 0.45), rgba(34, 38, 48, 0.94));
-  --navbar-bg: rgba(40, 45, 56, 0.96);
-  --button-primary-bg: linear-gradient(135deg, var(--accent1), var(--accent2));
-  --button-primary-text: #0d1118;
-  --button-primary-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), 0 0 16px rgba(47, 159, 255, 0.35);
-  --button-secondary-bg: radial-gradient(circle at top, rgba(255, 255, 255, 0.12), rgba(36, 40, 50, 0.95));
-  --button-secondary-border: rgba(255, 255, 255, 0.28);
-  --button-secondary-text: var(--accent1);
-  --input-text-color: var(--accent1);
-  --input-bg: rgba(28, 32, 42, 0.92);
-  --input-border: rgba(255, 255, 255, 0.18);
+  --top-nav-bg: rgba(8, 13, 30, 0.82);
+  --navbar-bg: rgba(8, 13, 30, 0.82);
+  --button-primary-bg: var(--cc-grad);
+  --button-primary-text: #ffffff;
+  --button-primary-shadow: none;
+  --button-secondary-bg: rgba(255, 255, 255, 0.06);
+  --button-secondary-border: rgba(255, 255, 255, 0.22);
+  --button-secondary-text: var(--cc-text);
+  --input-text-color: var(--cc-text);
+  --input-bg: #0f1422;
+  --input-border: #2a3450;
   --logo-url: url("/assets/CC_WhiteButtons.svg");
-  --loading-screen-bg: #2a3040;
+  --loading-screen-bg: #070b1a;
   --loading-screen-text: #c5d0e0;
 }

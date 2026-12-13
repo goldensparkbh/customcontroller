@@ -165,7 +165,7 @@ function PaymentSuccessPage() {
         <canvas id="bgCanvas" style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', zIndex: -1 }} />
         <div className="card" style={{ maxWidth: 480, width: '100%', textAlign: 'center' }}>
           <div className="card-title" data-i18n="confirmationTitle">{t('confirmationTitle')}</div>
-          <div style={{ fontSize: '3rem', margin: '20px 0' }}>✅</div>
+          <span className="cc-status-ic cc-status-ic--ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
           <div style={{ fontSize: '1.2rem', margin: '10px 0', fontWeight: 'bold' }}>{message}</div>
           <div style={{ fontSize: '0.9rem', marginTop: 10, opacity: 0.7 }}>{t('redirectingHome')}</div>
         </div>

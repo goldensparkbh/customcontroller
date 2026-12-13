@@ -1,72 +1,43 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { i18n } from '../i18n.js';
+import { useLang } from '../context/LangContext.jsx';
+import { useShopSettings } from '../lib/shopSettings.js';
+import { useSeo } from '../lib/seo.js';
+import { cartItemName } from '../utils/cartItemName.js';
+import '../styles/cc-shop.css';
 import ItemCustomizationSummary from '../components/ItemCustomizationSummary.jsx';
 import { useCurrency } from '../context/CurrencyContext.jsx';
 
 const PreviewStack = ({ layers, fallbackSrc, alt }) => (
-  <div className="cart-preview-stack" style={{ position: 'relative', aspectRatio: '1.5', background: '#11141b', borderRadius: '8px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.1)' }}>
+  <div className="ct-preview">
     {Array.isArray(layers) && layers.length > 0 ? (
       layers.map((layer, idx) => (
         <img
           key={`${layer.src || 'layer'}-${idx}`}
           src={layer.src}
           alt={idx === 0 ? alt : ''}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            opacity: layer.opacity == null ? 1 : layer.opacity,
-            zIndex: layer.zIndex == null ? idx : layer.zIndex,
-            pointerEvents: 'none'
-          }}
+          loading="lazy"
+          decoding="async"
+          style={{ opacity: layer.opacity == null ? 1 : layer.opacity, zIndex: layer.zIndex == null ? idx : layer.zIndex }}
         />
       ))
     ) : (
-      <img src={fallbackSrc || "/assets/controller.png"} alt={alt} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+      <img src={fallbackSrc || "/assets/controller.webp"} alt={alt} loading="lazy" decoding="async" />
     )}
   </div>
 );
 
-const collectPreviewUrls = (item) => {
-  const urls = [];
-  if (item.preview) return urls;
-
-  if (Array.isArray(item.previewFrontLayers) && item.previewFrontLayers.length > 0) {
-    item.previewFrontLayers.forEach((layer) => {
-      if (layer && layer.src) urls.push(layer.src);
-    });
-  } else if (item.previewFront) {
-    urls.push(item.previewFront);
-  }
-
-  if (Array.isArray(item.previewBackLayers) && item.previewBackLayers.length > 0) {
-    item.previewBackLayers.forEach((layer) => {
-      if (layer && layer.src) urls.push(layer.src);
-    });
-  } else if (item.previewBack) {
-    urls.push(item.previewBack);
-  }
-
-  return urls;
-};
-
 const CartPage = () => {
   const navigate = useNavigate();
   const { formatFromBhd, chargeNote } = useCurrency();
-  const [lang, setLang] = useState(() => localStorage.getItem('ez_lang') || 'ar');
+  const { lang } = useLang();
+  const shop = useShopSettings();
   const [cartItems, setCartItems] = useState([]);
-  const [isPreviewLoading, setIsPreviewLoading] = useState(true);
   const [paymentBanner, setPaymentBanner] = useState('');
-  const previewSignatureRef = useRef('');
-
-  useEffect(() => {
-    const onLang = () => setLang(localStorage.getItem('ez_lang') || 'ar');
-    window.addEventListener('ez-lang-change', onLang);
-    return () => window.removeEventListener('ez-lang-change', onLang);
-  }, []);
+  const [notice, setNotice] = useState('');
+  useSeo({ title: lang === 'ar' ? 'سلة المشتريات' : 'Your cart', path: '/cart', noindex: true }, [lang]);
+  const alert = (msg) => setNotice(msg);
 
   useEffect(() => {
     try {
@@ -94,8 +65,6 @@ const CartPage = () => {
 
   useEffect(() => {
     document.body.classList.add('cart-page-active');
-    document.documentElement.style.overflowY = 'auto';
-    document.body.style.overflowY = 'auto';
 
     const loadCart = () => {
       try {
@@ -111,52 +80,8 @@ const CartPage = () => {
 
     return () => {
       document.body.classList.remove('cart-page-active');
-      document.documentElement.style.overflowY = '';
-      document.body.style.overflowY = '';
     };
   }, []);
-
-  useEffect(() => {
-    const previewUrls = Array.from(new Set(cartItems.flatMap(collectPreviewUrls).filter(Boolean)));
-    const signature = previewUrls.join('|');
-
-    if (!previewUrls.length) {
-      previewSignatureRef.current = '';
-      setIsPreviewLoading(false);
-      return;
-    }
-
-    if (signature === previewSignatureRef.current) {
-      setIsPreviewLoading(false);
-      return;
-    }
-
-    previewSignatureRef.current = signature;
-    setIsPreviewLoading(true);
-
-    let cancelled = false;
-    const timeoutId = window.setTimeout(() => {
-      if (!cancelled) setIsPreviewLoading(false);
-    }, 6000);
-
-    const loadImage = (src) => new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => resolve();
-      img.onerror = () => resolve();
-      img.src = src;
-    });
-
-    Promise.allSettled(previewUrls.map(loadImage)).then(() => {
-      if (cancelled) return;
-      window.clearTimeout(timeoutId);
-      setIsPreviewLoading(false);
-    });
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeoutId);
-    };
-  }, [cartItems]);
 
   const t = (key) => (i18n[lang] && i18n[lang][key]) ? i18n[lang][key] : key;
 
@@ -165,6 +90,7 @@ const CartPage = () => {
     newCart.splice(index, 1);
     setCartItems(newCart);
     localStorage.setItem("ezCart", JSON.stringify(newCart));
+    window.dispatchEvent(new Event('ez-cart-change'));
   };
 
   const handleQuantityChange = (index, delta) => {
@@ -236,8 +162,10 @@ const CartPage = () => {
     }
 
     targetItem.quantity = newQty;
+    setNotice('');
     setCartItems(newCart);
     localStorage.setItem("ezCart", JSON.stringify(newCart));
+    window.dispatchEvent(new Event('ez-cart-change'));
   };
 
   const totals = cartItems.reduce((acc, item) => {
@@ -247,150 +175,105 @@ const CartPage = () => {
     return acc;
   }, { count: 0, sum: 0 });
 
+  const threshold = Number(shop.freeShippingThreshold) || 0;
+  const freeLeft = Math.max(0, threshold - totals.sum);
+  const tv = (key, vars) => {
+    let v = t(key);
+    Object.entries(vars || {}).forEach(([k, val]) => { v = v.split(`{${k}}`).join(String(val)); });
+    return v;
+  };
+  const isLocal = cartItems.some((i) => i && i.localCheckout);
+
   return (
-    <div className="cart-page cart-shell" style={{ background: '#0b0b0f', minHeight: '100vh', color: '#fff', paddingBottom: '2rem' }}>
-      {isPreviewLoading && (
-        <div className="zoho-loading-overlay" aria-live="polite" aria-hidden="false">
-          <div className="zoho-loading-card">
-            <div className="zoho-loading-spinner" aria-hidden="true"></div>
-            <div className="zoho-loading-text">{t('loadingCartPreviews') || 'Loading your customized controllers...'}</div>
-          </div>
+    <div className="cs-page cc-container">
+      <header className="cs-head">
+        <h1 className="cc-h2">{t('cartTitle') || 'Your Cart'}</h1>
+      </header>
+
+      {paymentBanner && (
+        <div className="cs-alert" role="alert">
+          <span>{paymentBanner}</span>
+          <button type="button" onClick={() => setPaymentBanner('')} aria-label={lang === 'ar' ? 'إغلاق' : 'Dismiss'}>×</button>
         </div>
       )}
-      {/* Removed Top Nav */}
 
-      <div className="cart-layout" style={{ display: 'flex', flexWrap: 'wrap', gap: '2rem', padding: '2rem', maxWidth: '1200px', margin: '0 auto' }}>
-        {/* Left: Cart Items */}
-        <div className="cart-items-column" style={{ flex: '2 1 600px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <h2 style={{ margin: '0 0 1rem 0' }}>{t('cartTitle') || 'Your Cart'}</h2>
-
-          {paymentBanner && (
-            <div
-              role="alert"
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                justifyContent: 'space-between',
-                gap: '1rem',
-                padding: '1rem 1.1rem',
-                borderRadius: '8px',
-                border: '1px solid rgba(248,113,113,0.45)',
-                background: 'rgba(127,29,29,0.28)',
-                color: '#fecaca',
-                lineHeight: 1.5
-              }}
-            >
-              <span style={{ flex: 1 }}>{paymentBanner}</span>
-              <button
-                type="button"
-                onClick={() => setPaymentBanner('')}
-                style={{
-                  flexShrink: 0,
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#fecaca',
-                  cursor: 'pointer',
-                  fontSize: '1.25rem',
-                  lineHeight: 1,
-                  padding: '0 0.25rem'
-                }}
-                aria-label={lang === 'ar' ? 'إغلاق' : 'Dismiss'}
-              >
-                ×
-              </button>
-            </div>
-          )}
-
-          {cartItems.length === 0 && (
-            <div style={{ background: '#1c1f28', padding: '2rem', borderRadius: '8px', textAlign: 'center', color: '#aaa' }}>
-              {t('cartEmpty') || 'Your cart is empty.'}
-            </div>
-          )}
-
-          {cartItems.map((item, idx) => (
-            <div key={item.id || idx} className="cart-item-card" style={{ background: '#1c1f28', padding: '1.5rem', borderRadius: '8px', display: 'flex', gap: '2rem', position: 'relative' }}>
-
-              {/* Image Preview Container (Showing snapshots or HTML-based premade view) */}
-              <div className="cart-item-preview-column" style={{ flex: '0 0 280px', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {item.preview ? (
-                  /* Premade item from Home page */
-                  <div 
-                    className="premade-cart-preview"
-                    style={{ position: 'relative', aspectRatio: '1.5', background: '#11141b', borderRadius: '8px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.1)' }}
-                    dangerouslySetInnerHTML={{ __html: item.preview }}
-                  />
-                ) : (
-                  /* Custom item from Configurator */
-                  <>
-                    <PreviewStack layers={item.previewFrontLayers} fallbackSrc={item.previewFront || "/assets/controller.png"} alt="Front" />
-                    {(item.previewBackLayers?.length > 0 || item.previewBack) && (
-                      <PreviewStack layers={item.previewBackLayers} fallbackSrc={item.previewBack} alt="Back" />
-                    )}
-                  </>
-                )}
-              </div>
-
-              {/* Item Details */}
-              <div className="cart-item-details" style={{ flex: 1 }}>
-                <h3 style={{ margin: '0 0 0.5rem 0' }}>{item.name}</h3>
-                <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#4ade80', marginBottom: '1rem' }}>
-                  {formatFromBhd(item.unitPrice || item.total || 0)}
-                </div>
-
-                <ItemCustomizationSummary item={item} lang={lang} />
-
-                <div className="cart-item-actions" style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: 'auto' }}>
-                  <div className="cart-qty-control" style={{ display: 'flex', alignItems: 'center', background: '#333', borderRadius: '4px' }}>
-                    <button onClick={() => handleQuantityChange(idx, -1)} style={{ padding: '0.5rem 1rem', background: 'transparent', color: '#fff', border: 'none', cursor: 'pointer' }}>-</button>
-                    <span style={{ padding: '0 1rem' }}>{item.quantity || 1}</span>
-                    <button onClick={() => handleQuantityChange(idx, 1)} style={{ padding: '0.5rem 1rem', background: 'transparent', color: '#fff', border: 'none', cursor: 'pointer' }}>+</button>
-                  </div>
-
-                  <button onClick={() => handleRemove(idx)} style={{ color: '#e53e3e', background: 'transparent', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>
-                    {t('itemRemove') || 'Remove'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Right: Summary Options */}
-        <div className="cart-summary-column" style={{ flex: '1 1 300px' }}>
-          <div className="cart-summary-card" style={{ background: '#1c1f28', padding: '1.5rem', borderRadius: '8px', position: 'sticky', top: '2rem' }}>
-            <h3 style={{ margin: '0 0 1rem 0' }}>{t('summaryTitle') || 'Summary'}</h3>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-              <span>{t('itemsCountLabel')}:</span>
-              <span>{totals.count}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-              <span>{t('subtotalLabel')}:</span>
-              <span>{formatFromBhd(totals.sum)}</span>
-            </div>
-
-            <hr style={{ borderColor: '#333', margin: '1rem 0' }} />
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.2rem', fontWeight: 'bold', marginBottom: '0.5rem' }}>
-              <span>{t('totalLabelBold')}:</span>
-              <span>{formatFromBhd(totals.sum)}</span>
-            </div>
-
-            {chargeNote ? (
-              <p style={{ margin: '0 0 1rem', fontSize: '0.82rem', color: '#8b949e', lineHeight: 1.5 }}>{chargeNote}</p>
-            ) : null}
-
-            <button
-              onClick={() => navigate('/checkout')}
-              className="primary-action-btn"
-              disabled={cartItems.length === 0}
-              style={{ width: '100%', padding: '1rem', fontWeight: 'bold', border: 'none', borderRadius: '8px', cursor: cartItems.length > 0 ? 'pointer' : 'not-allowed' }}
-            >
-              {t('checkoutCta')}
-            </button>
+      {cartItems.length === 0 ? (
+        <div className="cs-card ct-empty">
+          <img src="/assets/controller.webp" alt="" loading="lazy" />
+          <p>{t('cartEmpty') || 'Your cart is empty.'}</p>
+          <div className="ct-empty__actions">
+            <Link to="/configurator" className="cc-btn cc-btn--primary">{t('ccHeroCta')}</Link>
+            <Link to="/artists" className="cc-btn cc-btn--ghost">{t('ccHeroCtaAlt')}</Link>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="cs-layout">
+          <div className="ct-items">
+            {notice && <p className="cs-error" role="alert" style={{ whiteSpace: 'pre-line' }}>{notice}</p>}
+            {cartItems.map((item, idx) => (
+              <article key={item.id || idx} className="cs-card ct-item">
+                <div className="ct-item__media">
+                  {item.preview ? (
+                    <div className="ct-preview" dangerouslySetInnerHTML={{ __html: item.preview }} />
+                  ) : (
+                    <>
+                      <PreviewStack layers={item.previewFrontLayers} fallbackSrc={item.previewFront || "/assets/controller.webp"} alt={lang === 'ar' ? 'من الأمام' : 'Front'} />
+                      {(item.previewBackLayers?.length > 0 || item.previewBack) && (
+                        <PreviewStack layers={item.previewBackLayers} fallbackSrc={item.previewBack} alt={lang === 'ar' ? 'من الخلف' : 'Back'} />
+                      )}
+                    </>
+                  )}
+                </div>
+                <div className="ct-item__body">
+                  <div className="ct-item__top">
+                    <h2>{cartItemName(item, lang)}</h2>
+                    <strong className="ct-item__price">{formatFromBhd((item.unitPrice || item.total || 0) * (item.quantity || 1))}</strong>
+                  </div>
+                  <details className="cs-item__details" open={cartItems.length === 1}>
+                    <summary>{String(t('itemDetailsHeading') || 'Details').replace(/[:：]\s*$/, '')}</summary>
+                    <ItemCustomizationSummary item={item} lang={lang} hideHeading />
+                  </details>
+                  <div className="ct-item__actions">
+                    <div className="ct-qty" role="group" aria-label={lang === 'ar' ? 'الكمية' : 'Quantity'}>
+                      <button type="button" onClick={() => handleQuantityChange(idx, -1)} aria-label="-" disabled={(item.quantity || 1) <= 1}>−</button>
+                      <span aria-live="polite">{item.quantity || 1}</span>
+                      <button type="button" onClick={() => handleQuantityChange(idx, 1)} aria-label="+">+</button>
+                    </div>
+                    <button type="button" className="ct-remove" onClick={() => handleRemove(idx)}>
+                      {t('itemRemove') || 'Remove'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <aside className="cs-card cs-summary">
+            <h2>{t('summaryTitle') || 'Summary'}</h2>
+            {!isLocal && threshold > 0 && (
+              <div className={`cc-note ${freeLeft <= 0 ? 'cc-note--green' : ''} cs-free`}>
+                <div style={{ flex: 1 }}>
+                  <div>{freeLeft <= 0 ? t('ccFreeShipUnlocked') : tv('ccFreeShipProgress', { amount: formatFromBhd(freeLeft) })}</div>
+                  {freeLeft > 0 && <div className="cc-progress" aria-hidden="true"><span style={{ width: `${Math.min(100, (totals.sum / threshold) * 100)}%` }} /></div>}
+                </div>
+              </div>
+            )}
+            <dl className="cs-totals">
+              <div><dt>{t('itemsCountLabel')}</dt><dd>{totals.count}</dd></div>
+              <div><dt>{t('subtotalLabel')}</dt><dd>{formatFromBhd(totals.sum)}</dd></div>
+            </dl>
+            <div className="cs-total">
+              <span>{t('totalLabelBold')}</span>
+              <strong>{formatFromBhd(totals.sum)}</strong>
+            </div>
+            {chargeNote ? <p className="cs-muted cs-small">{chargeNote}</p> : null}
+            <button type="button" onClick={() => navigate('/checkout')} className="cc-btn cc-btn--primary cs-submit" disabled={cartItems.length === 0}>
+              {t('checkoutCta')}
+            </button>
+            <Link to="/configurator" className="ct-more">{lang === 'ar' ? '+ صمّم ذراع ثانية' : '+ Design another controller'}</Link>
+          </aside>
+        </div>
+      )}
     </div>
   );
 };
