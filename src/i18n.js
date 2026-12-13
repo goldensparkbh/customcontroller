@@ -1,4 +1,5 @@
 import { deepClone, mergeTranslationOverrides } from './translationMerge.js';
+import { CC_I18N, CC_PART_LABELS } from './i18n.cc.js';
 
 /** Static defaults; runtime `i18n` is built from these + Firestore overrides. */
 const I18N_DEFAULT_SOURCE = {
@@ -392,7 +393,7 @@ const I18N_DEFAULT_SOURCE = {
     instagramLabel: "انستقرام",
     tiktokLabel: "تيك توك",
     orderSuccessTitle: "تم استلام الطلب",
-    orderContactMessage: "شكراً لك! تم استلام طلبك بنجاح.<br>سنتواصل معك قريباً لتأكيد التفاصيل.",
+    orderContactMessage: "شكراً لك! تم استلام طلبك بنجاح. سنتواصل معك قريباً لتأكيد التفاصيل.",
     orderOkBtn: "تم",
     processingOrder: "جاري الطلب...",
     orderFailed: "فشل إنشاء الطلب. يرجى المحاولة مرة أخرى.",
@@ -1025,7 +1026,7 @@ const I18N_DEFAULT_SOURCE = {
     instagramLabel: "Instagram",
     tiktokLabel: "TikTok",
     orderSuccessTitle: "Order Received",
-    orderContactMessage: "Thank you! We have received your order.<br>We will contact you shortly to confirm details.",
+    orderContactMessage: "Thank you! We have received your order. We will contact you shortly to confirm details.",
     orderOkBtn: "Ok",
     processingOrder: "Placing order...",
     orderFailed: "Failed to place order. Please try again.",
@@ -1267,6 +1268,16 @@ const I18N_DEFAULT_SOURCE = {
     `
   }
 };
+
+Object.assign(I18N_DEFAULT_SOURCE.ar, CC_I18N.ar);
+Object.assign(I18N_DEFAULT_SOURCE.en, CC_I18N.en);
+/* Part names for the real configurator ids (cart, checkout, admin), same wording as the configurator. */
+for (const [id, names] of Object.entries(CC_PART_LABELS)) {
+  for (const l of ['ar', 'en']) {
+    const parts = (I18N_DEFAULT_SOURCE[l].parts = I18N_DEFAULT_SOURCE[l].parts || {});
+    parts[id] = names[l];
+  }
+}
 
 export const i18nDefaults = deepClone(I18N_DEFAULT_SOURCE);
 export let i18n = mergeTranslationOverrides(I18N_DEFAULT_SOURCE, {});

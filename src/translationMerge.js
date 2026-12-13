@@ -57,12 +57,15 @@ export function mergeTranslationOverrides(defaultSource, entries) {
     const ar = deepClone(defaultSource.ar);
     const en = deepClone(defaultSource.en);
     const safe = entries && typeof entries === 'object' ? entries : {};
+    // An empty override means "no override": the admin translation editor saves ""
+    // when a field is cleared, which used to blank out labels (e.g. Arabic stick names).
+    const usable = (v) => typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null;
     for (const [path, perLang] of Object.entries(safe)) {
         if (!perLang || typeof perLang !== 'object') continue;
-        if (Object.prototype.hasOwnProperty.call(perLang, 'ar') && perLang.ar !== undefined) {
+        if (Object.prototype.hasOwnProperty.call(perLang, 'ar') && usable(perLang.ar)) {
             setByPath(ar, path, perLang.ar);
         }
-        if (Object.prototype.hasOwnProperty.call(perLang, 'en') && perLang.en !== undefined) {
+        if (Object.prototype.hasOwnProperty.call(perLang, 'en') && usable(perLang.en)) {
             setByPath(en, path, perLang.en);
         }
     }
@@ -82,8 +85,9 @@ export function computeOverrideDiff(defaultSource, rows) {
         const ar = row.ar;
         const en = row.en;
         const o = {};
-        if (ar !== defAr) o.ar = ar;
-        if (en !== defEn) o.en = en;
+        const filled = (v) => typeof v === 'string' && v.trim() !== '';
+        if (ar !== defAr && filled(ar)) o.ar = ar;
+        if (en !== defEn && filled(en)) o.en = en;
         if (Object.keys(o).length) entries[key] = o;
     }
     return entries;
