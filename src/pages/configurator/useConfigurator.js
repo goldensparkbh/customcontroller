@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isOut, priceOf } from './catalog.js';
+import { stageSrc } from './partImages.js';
 
 /*
  * Selection state + rules of the legacy configurator (docs/configurator-spec.md §2, §3, §6.1),
@@ -343,7 +344,7 @@ export async function renderPreviewJpeg(layerList) {
     img.onerror = () => resolve(null);
     img.src = src;
   });
-  const imgs = await Promise.all(layerList.map((l) => load(l.src)));
+  const imgs = await Promise.all(layerList.map((l) => load(stageSrc(l.src))));
   // a missing layer would give a wrong picture (e.g. a plain white controller): no picture is better
   if (imgs.some((img) => !img)) return '';
   imgs.forEach((img) => {

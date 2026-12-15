@@ -9,7 +9,8 @@ import { useSeo } from '../lib/seo.js';
 import Controller3D from '../components/Controller3D.jsx';
 import { normalizeCatalog, partLabel, optionLabel, priceOf, isOut } from './configurator/catalog.js';
 import { useConfigurator, buildCartItem, renderPreviewJpeg, BASE_FRONT } from './configurator/useConfigurator.js';
-import { LOOKS, HOTSPOTS, buildLook, surpriseBuild, entryHex } from './configurator/looks.js';
+import { LOOKS, buildLook, surpriseBuild, entryHex } from './configurator/looks.js';
+import { stageSrc, thumbSrc, THUMB_BASE, maskUrl, partAt, warmHits } from './configurator/partImages.js';
 import './configurator/configurator.css';
 
 /* ---------------- small pieces ---------------- */
@@ -89,6 +90,8 @@ function useSettledLayers(list) {
 }
 
 const buzz = () => { try { navigator.vibrate?.(8); } catch { /* not supported */ } };
+const seen = (store, key) => { try { return store.getItem(key) === '1'; } catch { return false; } };
+const mark = (store, key) => { try { store.setItem(key, '1'); } catch { /* private mode */ } };
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* total that counts to its new value instead of jumping */
@@ -176,18 +179,31 @@ function Configurator({ cat, ownControllerMode, localMode }) {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
   const [staffOpen, setStaffOpen] = useState(false);
-  const [showBaseNote, setShowBaseNote] = useState(() => sessionStorage.getItem('cc_base_note') !== '0');
+  const [introOpen, setIntroOpen] = useState(() => !ownControllerMode && !seen(sessionStorage, 'cc_base_popup'));
+  const [showHint, setShowHint] = useState(() => !seen(localStorage, 'cc_tap_hint'));
+  const [hoverPart, setHoverPart] = useState(null);
+  const [flash, setFlash] = useState(0);
+  const dismissHint = () => { if (showHint) { setShowHint(false); mark(localStorage, 'cc_tap_hint'); } };
   const [specsOpen, setSpecsOpen] = useState(false);
   const [added, setAdded] = useState(null);
   const stageRef = useRef(null);
   const money = useCallback((bhd) => formatFromBhd(bhd), [formatFromBhd]);
-  const [frontShown, frontLoading] = useSettledLayers(cfg.layers.front);
-  const [backShown, backLoading] = useSettledLayers(cfg.layers.back);
+  // the stage shows the light copies; the cart item keeps the original picture addresses
+  const stageLayers = useMemo(() => {
+    const light = (list) => list.map((l) => ({ ...l, src: stageSrc(l.src) }));
+    return { front: light(cfg.layers.front), back: light(cfg.layers.back) };
+  }, [cfg.layers]);
+  const [frontShown, frontLoading] = useSettledLayers(stageLayers.front);
+  const [backShown, backLoading] = useSettledLayers(stageLayers.back);
+  const looks = useMemo(() => LOOKS.map((look) => {
+    const colors = buildLook(look, cat);
+    return { look, colors, pics: lookLayers(colors, cat) };
+  }), [cat]);
   const layersLoading = cfg.side === 'back' ? backLoading : frontLoading;
   const preloadLook = useCallback((colors) => {
     Object.entries(colors).forEach(([pid, id]) => {
       const e = cat.partsById[pid]?.colors.find((c) => c.id === id);
-      if (e) { loadImg(e.image); loadImg(e.secondImage); }
+      if (e) { loadImg(stageSrc(e.image)); loadImg(stageSrc(e.secondImage)); }
     });
   }, [cat.partsById]);
 
@@ -260,10 +276,10 @@ function Configurator({ cat, ownControllerMode, localMode }) {
   useEffect(() => {
     const p = cat.partsById[cfg.selectedPartId];
     if (!p) return;
-    preload([...p.colors, ...p.options].flatMap((e) => [e.image, e.secondImage, e.icon]).filter(Boolean));
+    preload([...p.colors, ...p.options].flatMap((e) => [stageSrc(e.image), stageSrc(e.secondImage), e.icon]).filter(Boolean));
   }, [cfg.selectedPartId, cat.partsById]);
 
-  useEffect(() => { preload(cat.parts.map((p) => p.icon)); }, [cat.parts]);
+  useEffect(() => { preload(cat.parts.map((p) => p.icon)); warmHits(); }, [cat.parts]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -342,52 +358,62 @@ function Configurator({ cat, ownControllerMode, localMode }) {
     <img key={`${l.key}-${l.src}`} src={l.src} alt="" style={{ zIndex: l.zIndex }} className="cfg-layer" draggable="false" decoding="async" />
   ));
 
-  const hotspots = (list) => (premadeOn ? null : list.filter((h) => cat.partsById[h.part]).map((h) => {
-    const part = cat.partsById[h.part];
+  // tap a part on the controller to open its colours
+  const onStageTap = async (x, y) => {
+    if (premadeOn) return;
+    const id = await partAt(x, y, cfg.side);
+    if (!id || !cat.partsById[id]) return;
+    cfg.selectPart(id);
+    setFlash((n) => n + 1);
+    dismissHint();
+    buzz();
+  };
+  const onStageHover = async (x, y) => {
+    const id = x == null || premadeOn ? null : await partAt(x, y, cfg.side);
+    setHoverPart(id && cat.partsById[id] ? id : null);
+  };
+  // the open part lights up for a moment, so it is clear what is being coloured
+  const glow = (side) => {
+    if (premadeOn) return null;
+    const layer = (id, cls, key) => {
+      const url = id && id !== '__looks' ? maskUrl(id, side) : null;
+      return url ? <span key={key} className={`cfg-glow ${cls}`} style={{ '--m': `url("${url}")` }} aria-hidden="true" /> : null;
+    };
     return (
-      <button
-        key={h.part}
-        type="button"
-        data-no-drag=""
-        className={`cfg-hot${cfg.selectedPartId === h.part ? ' is-active' : ''}${h.x > 60 ? ' is-end' : ''}`}
-        style={{ left: `${h.x}%`, top: `${h.y}%` }}
-        onClick={() => { cfg.selectPart(h.part); buzz(); }}
-        aria-label={partLabel(part, lang)}
-      >
-        <span className="cfg-hot__label">{partLabel(part, lang)}</span>
-      </button>
+      <>
+        {!introOpen && layer(cfg.selectedPartId, 'cfg-glow--flash', `s-${cfg.selectedPartId}-${flash}`)}
+        {layer(hoverPart, 'cfg-glow--hover', 'h')}
+      </>
     );
-  }));
+  };
 
   const stage = (
     <section className="cfg-stage" aria-label={t('ccCfgTitle')}>
       <span className={`cfg-loading${layersLoading ? ' is-on' : ''}`} role="status" aria-hidden={!layersLoading}><span /></span>
       <Controller3D
         ref={stageRef}
-        className="cfg-c3d"
-        front={<>{faceImgs(frontShown)}{hotspots(HOTSPOTS.front)}</>}
-        back={<>{faceImgs(backShown)}{hotspots(HOTSPOTS.back)}</>}
+        className={`cfg-c3d${hoverPart ? ' is-over' : ''}`}
+        front={<>{faceImgs(frontShown)}{glow('front')}</>}
+        back={<>{faceImgs(backShown)}{glow('back')}</>}
         silhouette={BASE_FRONT}
         flipped={cfg.side === 'back'}
         onFlipChange={(isBack) => cfg.setSide(isBack ? 'back' : 'front')}
+        onTap={onStageTap}
+        onHover={onStageHover}
         float={!isMobile}
         ariaLabel={cfg.side === 'back' ? t('ccCfgBack') : t('ccCfgFront')}
       />
       <div className="cfg-stage__tools">
-        <button type="button" className="cfg-flip" onClick={() => cfg.setSide(cfg.side === 'back' ? 'front' : 'back')}>
+        <button type="button" className="cfg-flip" aria-label={t('ccCfgFlip')} onClick={() => cfg.setSide(cfg.side === 'back' ? 'front' : 'back')}>
           <Icon name="flip" />
-          <span>{t('ccCfgFlip')}</span>
+          <span>{isMobile ? (cfg.side === 'back' ? t('ccCfgFront') : t('ccCfgBack')) : t('ccCfgFlip')}</span>
         </button>
-        <button type="button" className="cfg-flip cfg-surprise" onClick={surprise}>
-          <Icon name="dice" />
-          <span>{t('ccCfgSurprise')}</span>
-        </button>
-        <span className="cfg-history">
+        {(cfg.canUndo || cfg.canRedo) && <span className="cfg-history">
           <button type="button" className="cfg-icon-btn" onClick={cfg.undo} disabled={!cfg.canUndo} aria-label={t('ccCfgUndo')} title={`${t('ccCfgUndo')} (Ctrl+Z)`}><Icon name="undo" /></button>
-          <button type="button" className="cfg-icon-btn" onClick={cfg.redo} disabled={!cfg.canRedo} aria-label={t('ccCfgRedo')} title={t('ccCfgRedo')}><Icon name="redo" /></button>
-        </span>
+          {cfg.canRedo && <button type="button" className="cfg-icon-btn" onClick={cfg.redo} aria-label={t('ccCfgRedo')} title={t('ccCfgRedo')}><Icon name="redo" /></button>}
+        </span>}
       </div>
-      {!isMobile && <span className="cfg-hint">{premadeOn ? t('ccCfgDragHint') : t('ccCfgTapHint')}</span>}
+      {!isMobile && <span className="cfg-hint">{premadeOn ? t('ccCfgDragHint') : (hoverPart ? partLabel(cat.partsById[hoverPart], lang) : t('ccCfgTapHint'))}</span>}
     </section>
   );
 
@@ -425,17 +451,14 @@ function Configurator({ cat, ownControllerMode, localMode }) {
       </div>
 
       <div className="cfg__right">
-        {(showBaseNote || ownControllerMode) && (
+        {ownControllerMode && (
           <div className="cc-note cfg-base-note">
             <Icon name="info" />
-            <span>{ownControllerMode ? t('ccCfgOwnController') : t('ccBaseDisclaimer', { price: money(cat.baseOriginalPrice || shop.basePrice) })}</span>
-            {!ownControllerMode && (
-              <button type="button" className="cfg-note-x" aria-label="×" onClick={() => { setShowBaseNote(false); sessionStorage.setItem('cc_base_note', '0'); }}>
-                <Icon name="x" />
-              </button>
-            )}
+            <span>{t('ccCfgOwnController')}</span>
           </div>
         )}
+
+        {isMobile && showHint && !premadeOn && <p className="cfg-tap-hint">{t('ccCfgTapHint')}</p>}
 
         {isMobile && (
           <PartChips parts={cat.parts} cfg={cfg} lang={lang} t={t} />
@@ -446,10 +469,12 @@ function Configurator({ cat, ownControllerMode, localMode }) {
             t={t}
             lang={lang}
             isMobile={isMobile}
+            looks={looks}
+            current={cfg.colorByPart}
             onBack={() => cfg.setSelectedPartId(null)}
             onSurprise={surprise}
-            onApply={(look) => applyLook(buildLook(look, cat), lang === 'ar' ? look.ar : look.en)}
-            onPeek={(look) => preloadLook(buildLook(look, cat))}
+            onApply={({ look, colors }) => applyLook(colors, lang === 'ar' ? look.ar : look.en)}
+            onPeek={({ colors }) => preloadLook(colors)}
           />
         ) : selectedPart ? (
           <OptionPanel
@@ -465,7 +490,7 @@ function Configurator({ cat, ownControllerMode, localMode }) {
             isLast={partIndex === cat.parts.length - 1}
           />
         ) : (
-          <PartsGrid parts={cat.parts} cfg={cfg} lang={lang} t={t} onLooks={() => cfg.setSelectedPartId('__looks')} />
+          <PartsGrid parts={cat.parts} looks={looks} cfg={cfg} lang={lang} t={t} onLooks={() => cfg.setSelectedPartId('__looks')} />
         )}
 
         <div className="cfg-extras">
@@ -487,6 +512,14 @@ function Configurator({ cat, ownControllerMode, localMode }) {
       {isMobile && summaryBar}
 
       {toast && <div className="cc-toast" role="status">{toast.text}</div>}
+      {introOpen && (
+        <BasePricePopup
+          t={t}
+          price={money(cat.basePrice)}
+          was={cat.baseOriginalPrice > cat.basePrice ? money(cat.baseOriginalPrice) : ''}
+          onClose={() => { setIntroOpen(false); mark(sessionStorage, 'cc_base_popup'); }}
+        />
+      )}
       {specsOpen && (
         <SpecSheet
           cfg={cfg}
@@ -534,21 +567,27 @@ function currentSummary(part, cfg, lang, t) {
   return { label: t('ccCfgNone'), hex: null };
 }
 
-function LookThumb({ dots }) {
-  const [main, accent, third] = dots;
+/* a theme drawn with the real part pictures, the same stack the stage uses */
+function lookLayers(colors, cat) {
+  const list = [];
+  cat.parts.forEach((p) => {
+    const e = colors[p.id] ? p.colors.find((c) => c.id === colors[p.id]) : null;
+    const src = e && (p.side === 'back' ? e.secondImage : e.image);
+    if (src) list.push({ src: thumbSrc(src), z: p.priority * 100 + p.index });
+  });
+  return [THUMB_BASE, ...list.sort((a, b) => a.z - b.z).map((l) => l.src)];
+}
+
+function LookPic({ pics }) {
   return (
-    <svg className="cfg-look__thumb" viewBox="0 0 64 40" aria-hidden="true">
-      <path d="M14 3h36c6 0 9 4 11 10l3 17c1 6-5 9-9 5l-7-7H16l-7 7c-4 4-10 1-9-5l3-17C5 7 8 3 14 3z" fill={main} stroke="rgba(255,255,255,.22)" strokeWidth=".8" />
-      <path d="M20 23h24l3 5H17z" fill={third} opacity=".9" />
-      <path d="M23 3h18v8.5c0 1.2-1 2-2.2 2H25.2c-1.2 0-2.2-.8-2.2-2z" fill={third} stroke="rgba(0,0,0,.25)" strokeWidth=".6" />
-      <circle cx="24.5" cy="19" r="3.4" fill={accent} /><circle cx="39.5" cy="19" r="3.4" fill={accent} />
-      <circle cx="50" cy="9.5" r="1.7" fill={accent} /><circle cx="54" cy="13" r="1.7" fill={accent} /><circle cx="46" cy="13" r="1.7" fill={accent} /><circle cx="50" cy="16.5" r="1.7" fill={accent} />
-      <path d="M12 11h4v-3h3v3h4v3h-4v3h-3v-3h-4z" fill={accent} />
-    </svg>
+    <span className="cfg-look__pic" aria-hidden="true">
+      {pics.map((src) => <img key={src} src={src} alt="" decoding="async" draggable="false" />)}
+    </span>
   );
 }
 
-function LooksPanel({ t, lang, isMobile, onBack, onSurprise, onApply, onPeek }) {
+function LooksPanel({ t, lang, isMobile, looks, current, onBack, onSurprise, onApply, onPeek }) {
+  const isOn = (colors) => Object.keys(current).every((id) => (current[id] || null) === (colors[id] || null));
   return (
     <section className="cfg-panel cfg-looks" aria-labelledby="cfg-looks-title">
       <header className="cfg-panel__head">
@@ -557,7 +596,6 @@ function LooksPanel({ t, lang, isMobile, onBack, onSurprise, onApply, onPeek }) 
             <Icon name="back" />
           </button>
         )}
-        <span className="cfg-panel__icon cfg-panel__icon--looks"><Icon name="palette" /></span>
         <div>
           <h2 id="cfg-looks-title">{t('ccCfgLooks')}</h2>
           <p>{t('ccCfgLooksSub')}</p>
@@ -565,28 +603,51 @@ function LooksPanel({ t, lang, isMobile, onBack, onSurprise, onApply, onPeek }) 
       </header>
       <div className="cfg-panel__body">
         <div className="cfg-looks__grid">
-          <button type="button" className="cfg-look cfg-look--surprise" onClick={onSurprise}>
-            <span className="cfg-look__dice"><Icon name="dice" /></span>
-            <span className="cfg-look__name">{t('ccCfgSurprise')}</span>
-          </button>
-          {LOOKS.map((l, i) => (
-            <button key={l.id} type="button" className="cfg-look" style={{ '--i': i, '--look': l.dots[0], '--look2': l.dots[1] }} onPointerEnter={() => onPeek(l)} onPointerDown={() => onPeek(l)} onClick={() => onApply(l)}>
-              <LookThumb dots={l.dots} />
-              <span className="cfg-look__name">{lang === 'ar' ? l.ar : l.en}</span>
+          {looks.map((l, i) => (
+            <button key={l.look.id} type="button" className={`cfg-look${isOn(l.colors) ? ' is-active' : ''}`} aria-pressed={isOn(l.colors)} style={{ '--i': i }} onPointerEnter={() => onPeek(l)} onPointerDown={() => onPeek(l)} onClick={() => onApply(l)}>
+              <LookPic pics={l.pics} />
+              <span className="cfg-look__name">{lang === 'ar' ? l.look.ar : l.look.en}</span>
             </button>
           ))}
+          <button type="button" className="cfg-look cfg-look--surprise" onClick={onSurprise}>
+            <Icon name="dice" />
+            <span className="cfg-look__name">{t('ccCfgSurprise')}</span>
+          </button>
         </div>
       </div>
     </section>
   );
 }
 
-function PartsGrid({ parts, cfg, lang, t, onLooks }) {
+/* ---------- base price popup: shown on entry, once per visit ---------- */
+
+function BasePricePopup({ t, price, was, onClose }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    ref.current?.focus({ preventScroll: true });
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="cfg-intro" role="presentation">
+      <div ref={ref} tabIndex={-1} className="cfg-intro__card" role="dialog" aria-modal="true" aria-labelledby="cfg-intro-title" aria-describedby="cfg-intro-text">
+        <img className="cfg-intro__pic" src={BASE_FRONT} alt="" />
+        <h2 id="cfg-intro-title">{t('ccBasePopTitle')}</h2>
+        <p className="cfg-intro__price">{was && <s>{was}</s>}<strong>{price}</strong></p>
+        <p id="cfg-intro-text">{t('ccBasePopText')}</p>
+        <button type="button" className="cc-btn cc-btn--blue" onClick={onClose}>{t('ccBasePopBtn')}</button>
+      </div>
+    </div>
+  );
+}
+
+function PartsGrid({ parts, looks, cfg, lang, t, onLooks }) {
   return (
     <div className="cfg-grid" role="list">
       <button type="button" role="listitem" className="cfg-tile cfg-tile--looks" onClick={onLooks}>
         <span className="cfg-tile__looks">
-          {LOOKS.slice(0, 4).map((l) => <LookThumb key={l.id} dots={l.dots} />)}
+          {looks.slice(0, 4).map((l) => <LookPic key={l.look.id} pics={l.pics} />)}
         </span>
         <span className="cfg-tile__body">
           <span className="cfg-tile__title">{t('ccCfgLooks')}</span>
@@ -678,9 +739,11 @@ function PriceTag({ entry, part, money, t, inside }) {
 }
 
 function Swatch({ entry, part, active, onPick, lang, money, t }) {
+  const { compactFromBhd } = useCurrency();
   const out = isOut(entry);
-  const light = hexLuma(entry.hex) > 0.62;
+  const light = hexLuma(entryHex(entry)) > 0.6;
   const p = priceOf(entry, part);
+  const tag = compactFromBhd(p.price);
   const style = entry.isCustom && entry.icon
     ? { backgroundImage: `url("${entry.icon}")`, backgroundColor: entry.hex }
     : { backgroundColor: entry.hex };
@@ -689,7 +752,7 @@ function Swatch({ entry, part, active, onPick, lang, money, t }) {
       type="button"
       className={`cfg-sw${active ? ' is-active' : ''}${out ? ' is-out' : ''}${entry.isTransparent ? ' is-trans' : ''}${light ? ' is-light' : ''}`}
       onClick={() => onPick(entry)}
-      onPointerEnter={() => preload([entry.image, entry.secondImage])}
+      onPointerEnter={() => preload([stageSrc(entry.image), stageSrc(entry.secondImage)])}
       aria-pressed={active}
       aria-disabled={out}
       title={out ? t('ccCfgSoldOut') : optionLabel(entry, lang)}
@@ -698,7 +761,8 @@ function Swatch({ entry, part, active, onPick, lang, money, t }) {
         {active ? <Icon name="check" className="cfg-sw__check" /> : (
           !out && p.originalPrice > 0 && (
             <span className="cfg-sw__price">
-              +{Number(p.price).toFixed(p.price % 1 ? 1 : 0)}
+              <b>+{tag.amount}</b>
+              <small>{tag.code}</small>
               {p.discount && <i className="cfg-sw__sale" aria-hidden="true">%</i>}
             </span>
           )
@@ -717,7 +781,7 @@ function OptionCard({ entry, part, active, incompatible, onPick, lang, money, t,
       type="button"
       className={`cfg-opt${premade ? ' cfg-opt--premade' : ''}${active ? ' is-active' : ''}${out ? ' is-out' : ''}${incompatible ? ' is-incompat' : ''}`}
       onClick={() => onPick(entry)}
-      onPointerEnter={() => preload([entry.image, entry.secondImage])}
+      onPointerEnter={() => preload([stageSrc(entry.image), stageSrc(entry.secondImage)])}
       aria-pressed={active}
       aria-disabled={out}
     >
@@ -759,7 +823,7 @@ function OptionPanel({ part, cfg, lang, t, money, isMobile, onBack, onNext, isLa
         <span className="cfg-panel__icon">{part.icon && <img src={part.icon} alt="" />}</span>
         <div>
           <h2 id={`cfg-panel-${part.index}`}>{partLabel(part, lang)}</h2>
-          {!part.isPremade && <p>{t('ccCfgChooseColor', { part: partLabel(part, lang) })}</p>}
+          {!part.isPremade && !isMobile && <p>{t('ccCfgChooseColor', { part: partLabel(part, lang) })}</p>}
         </div>
       </header>
 

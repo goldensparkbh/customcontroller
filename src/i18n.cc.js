@@ -85,7 +85,9 @@ export const CC_I18N = {
     ccFooterTap: 'دفع آمن عبر Tap',
     ccFooterFollow: 'تابعنا',
 
-    ccBaseDisclaimer: 'سعر الذراع الأساسية {price}، وكل إضافة تختارها تنضاف على السعر.',
+    ccBasePopTitle: 'سعر الذراع الأساسية',
+    ccBasePopText: 'وكل إضافة تختارها ينضاف سعرها على المجموع.',
+    ccBasePopBtn: 'متابعة',
     ccFreeShipDisclaimer: 'الطلبات فوق {threshold} شحنها مجاني.',
     ccFreeShipProgress: 'باقي لك {amount} وتحصل على شحن مجاني',
     ccFreeShipUnlocked: 'مبروك! طلبك صار شحنه مجاني',
@@ -242,7 +244,9 @@ export const CC_I18N = {
     ccFooterTap: 'Secured by Tap',
     ccFooterFollow: 'Follow us',
 
-    ccBaseDisclaimer: 'The base controller price is {price}. Every add-on you pick is added on top.',
+    ccBasePopTitle: 'Base controller price',
+    ccBasePopText: 'Each add-on you pick is added to the total.',
+    ccBasePopBtn: 'Continue',
     ccFreeShipDisclaimer: 'Orders over {threshold} are eligible for free shipping.',
     ccFreeShipProgress: 'Add {amount} more for free shipping',
     ccFreeShipUnlocked: 'Nice! Your order ships free',

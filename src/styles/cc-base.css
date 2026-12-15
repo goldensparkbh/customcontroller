@@ -156,8 +156,6 @@ html[dir="rtl"] .cc-nav__link { letter-spacing: 0; font-family: var(--cc-font-ar
   background: none; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .06); cursor: pointer; font-family: inherit;
 }
 .cc-drawer a.is-active { color: var(--cc-cyan); }
-.cc-drawer__row { display: flex; gap: 10px; margin-top: 16px; }
-.cc-drawer__row .cc-pill { flex: 1; justify-content: center; height: 46px; }
 
 @media (max-width: 900px) {
   :root { --cc-nav-h: 60px; }
@@ -166,6 +164,21 @@ html[dir="rtl"] .cc-nav__link { letter-spacing: 0; font-family: var(--cc-font-ar
   .cc-nav__logo img { height: 28px; }
   .cc-nav__actions .cc-hide-sm { display: none; }
   .cc-burger { display: inline-flex; }
+  /* currency and language stay next to the cart on phones */
+  .cc-nav__actions { gap: 6px; }
+  .cc-nav__actions .cc-pill { height: 38px; font-size: 12px; }
+  .cc-nav__actions .cc-currency { gap: 6px; padding: 0 9px; }
+  .cc-nav__actions .cc-currency > svg:not(.cc-pill__flag), .cc-nav__actions .cc-lang svg { display: none; }
+  .cc-nav__actions .cc-lang { min-width: 38px; padding: 0 8px; justify-content: center; }
+  .cc-nav__actions .cc-cart-btn { width: 38px; padding: 0; }
+  .cc-nav__actions .cc-cart-btn svg { width: 23px; height: 23px; }
+  .cc-nav__actions .cc-burger { width: 38px; padding: 0; }
+}
+@media (max-width: 374px) {
+  .cc-nav__inner { width: calc(100% - 20px); gap: 8px; }
+  .cc-nav__logo img { height: 23px; }
+  .cc-nav__actions { gap: 4px; }
+  .cc-nav__actions .cc-currency > :first-child { display: none; }
 }
 
 /* Hide the legacy navbar chrome if any old page still renders it */

@@ -93,6 +93,19 @@ export function CurrencyProvider({ children }) {
     [currency, rates, lang]
   );
 
+  /** Short price for tight spots: { amount: '1.5', code: 'BHD' }, same conversion as formatFromBhd. */
+  const compactFromBhd = useCallback(
+    (bhdAmount) => {
+      const safe = Number(bhdAmount) || 0;
+      const rate = Number(rates[currency]);
+      const usable = currency === BASE_CURRENCY || (Number.isFinite(rate) && rate > 0);
+      const code = usable ? currency : BASE_CURRENCY;
+      const value = code === BASE_CURRENCY ? safe : safe * rate;
+      return { amount: String(Number(value.toFixed(getCurrencyMeta(code).decimals))), code };
+    },
+    [currency, rates]
+  );
+
   const setCurrency = useCallback((code) => {
     const next = SUPPORTED_CODES.includes(code) ? code : DEFAULT_DISPLAY_CURRENCY;
     setCurrencyState(next);
@@ -118,6 +131,7 @@ export function CurrencyProvider({ children }) {
       ratesSource: ratesMeta.source,
       ratesStale: ratesMeta.stale,
       formatFromBhd,
+      compactFromBhd,
       isBaseCurrency: currency === BASE_CURRENCY,
       chargeNote:
         currency !== BASE_CURRENCY
@@ -126,7 +140,7 @@ export function CurrencyProvider({ children }) {
             : 'You will be charged in Bahraini Dinar (BHD) at checkout.'
           : ''
     }),
-    [currency, setCurrency, rates, ratesMeta, formatFromBhd, lang]
+    [currency, setCurrency, rates, ratesMeta, formatFromBhd, compactFromBhd, lang]
   );
 
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;

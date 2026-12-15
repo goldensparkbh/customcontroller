@@ -17,7 +17,7 @@ body.cc-cfg-active { overflow-x: hidden; }
   position: sticky; top: calc(var(--cc-nav-h, 68px) + 16px);
   display: flex; flex-direction: column; gap: 16px;
 }
-.cfg__right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.cfg__right { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
 /* ---------- stage ---------- */
 .cfg-stage {
@@ -84,7 +84,7 @@ body.cc-cfg-active { overflow-x: hidden; }
 .cfg-share:hover { text-decoration: underline; }
 
 /* ---------- parts grid (mockup tiles) ---------- */
-.cfg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cfg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .cfg-tile {
   --i: 0;
   display: flex; align-items: center; gap: 12px; text-align: start;
@@ -121,7 +121,7 @@ body.cc-cfg-active { overflow-x: hidden; }
   background: var(--cc-surface); border: 1px solid var(--cc-border);
   animation: cfg-in .35s cubic-bezier(.2,.8,.2,1) both;
 }
-.cfg-panel__head { display: flex; align-items: center; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--cc-border); }
+.cfg-panel__head { display: flex; align-items: center; gap: 12px; padding: 20px 24px 16px; border-bottom: 1px solid var(--cc-border); }
 .cfg-panel__head h2 { margin: 0; font-size: 19px; }
 .cfg-panel__head p { margin: 2px 0 0; color: var(--cc-muted); font-size: 13px; }
 .cfg-panel__back {
@@ -132,20 +132,19 @@ body.cc-cfg-active { overflow-x: hidden; }
 [dir="rtl"] .cfg-panel__back svg { transform: scaleX(-1); }
 .cfg-panel__icon { width: 46px; height: 46px; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.05); flex: none; }
 .cfg-panel__icon img { width: 100%; height: 100%; object-fit: contain; }
-.cfg-panel__body { padding: 8px 18px 4px; max-height: min(58vh, 620px); overflow-y: auto; overscroll-behavior: contain; }
-.cfg-panel__foot { padding: 12px 18px 16px; border-top: 1px solid var(--cc-border); }
+.cfg-panel__body { padding: 12px 24px 8px; max-height: min(58vh, 620px); overflow-y: auto; overscroll-behavior: contain; }
+.cfg-panel__foot { padding: 16px 24px 20px; border-top: 1px solid var(--cc-border); }
 .cfg-continue { width: 100%; justify-content: center; gap: 8px; min-height: 48px; }
 .cfg-continue svg { width: 18px; height: 18px; }
 [dir="rtl"] .cfg-continue svg { transform: scaleX(-1); }
 
-.cfg-group { padding: 10px 0 8px; }
-.cfg-group + .cfg-group { border-top: 1px dashed var(--cc-border); }
-.cfg-group h3 { margin: 0 0 12px; font-size: 13px; font-weight: 700; color: var(--cc-muted); text-transform: uppercase; letter-spacing: .07em; }
+.cfg-group { padding: 16px 0 20px; }
+.cfg-group h3 { margin: 0 0 16px; font-size: 13px; font-weight: 700; color: var(--cc-muted); text-transform: uppercase; letter-spacing: .07em; }
 
 /* swatches: price lives INSIDE the circle (client request, 5 Dec) */
-.cfg-sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 14px 8px; }
+.cfg-sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 22px 12px; }
 .cfg-sw {
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  display: flex; flex-direction: column; align-items: center; gap: 9px;
   background: none; border: 0; padding: 4px 2px; color: var(--cc-text); font: inherit; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -164,11 +163,11 @@ body.cc-cfg-active { overflow-x: hidden; }
 }
 .cfg-sw.is-trans .cfg-sw__dot { opacity: .9; }
 .cfg-sw__price {
-  position: relative; z-index: 1;
-  font-size: 13px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums;
-  color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.55);
-  direction: ltr;
+  position: relative; z-index: 1; display: grid; justify-items: center; gap: 1px; line-height: 1;
+  color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); direction: ltr; font-variant-numeric: tabular-nums;
 }
+.cfg-sw__price b { font-size: 14px; font-weight: 800; letter-spacing: -.02em; }
+.cfg-sw__price small { font-size: 9.5px; font-weight: 700; letter-spacing: .03em; }
 .cfg-sw.is-light .cfg-sw__price, .cfg-sw.is-light .cfg-sw__check { color: #0b1020; text-shadow: none; }
 .cfg-sw__sale {
   position: absolute; top: -12px; inset-inline-end: -14px; font-style: normal;
@@ -177,7 +176,8 @@ body.cc-cfg-active { overflow-x: hidden; }
 }
 .cfg-sw__check { width: 24px; height: 24px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); position: relative; z-index: 1; }
 .cfg-sw__name { font-size: 12px; text-align: center; line-height: 1.25; max-width: 84px; }
-.cfg-sw__sub { font-size: 11px; min-height: 14px; }
+.cfg-sw__sub { font-size: 11px; }
+.cfg-sw__sub:empty { display: none; }
 .cfg-sw__sub .cfg-price { font-size: 11px; }
 .cfg-sw__sub .cfg-price > span { display: none; }   /* price already shown in the circle */
 .cfg-sw.is-out { cursor: not-allowed; }
@@ -258,43 +258,60 @@ body.cc-cfg-active { overflow-x: hidden; }
 }
 
 @media (max-width: 900px) {
+  /* The stage is fixed like the navbar, not sticky: iOS Safari moves a sticky block a few pixels
+     on every scroll frame, which made the controller shake and let the page show above it.
+     It also reaches 12px under the navbar, so no gap can open between the two. */
   .cfg {
-    display: flex; flex-direction: column; gap: 12px; align-items: stretch;
-    padding: 0 0 calc(92px + env(safe-area-inset-bottom));
+    --stage-w: min(300px, 76vw);
+    --stage-h: calc(var(--stage-w) * 11 / 16 + 28px);
+    display: flex; flex-direction: column; gap: 0; align-items: stretch;
+    padding: calc(var(--stage-h) + 22px) 0 calc(104px + env(safe-area-inset-bottom));
     width: 100%; max-width: 100vw; overflow-x: clip;
     min-height: 0;
   }
   .cfg__left {
-    position: sticky; top: var(--cc-nav-h, 60px); z-index: 20;
-    gap: 0; margin: 0;
+    position: fixed; top: calc(var(--cc-nav-h, 60px) - 12px); left: 0; right: 0; z-index: 20;
+    gap: 0; margin: 0; width: 100%;
   }
-  .cfg-stage { border-radius: 0 0 24px 24px; border-width: 0 0 1px; padding: 10px 12px 8px; }
-  .cfg-c3d { max-width: min(330px, 86vw); }
-  .cfg-stage__tools { position: absolute; bottom: 8px; inset-inline-end: 10px; margin: 0; }
-  .cfg-flip { padding: 8px 12px; font-size: 12.5px; background: #0b0f1a; border-color: var(--cc-border-strong); }
-  .cfg__right { padding: 0 14px; gap: 12px; min-width: 0; width: 100%; box-sizing: border-box; }
-  .cfg__left { width: 100%; }
-  .cfg-panel { border-radius: 20px; }
-  .cfg-panel__head { padding: 12px 14px 10px; }
-  .cfg-panel__head h2 { font-size: 17px; }
+  .cfg-stage {
+    box-sizing: border-box; height: calc(var(--stage-h) + 12px); padding: 26px 0 14px;
+    border-radius: 0 0 22px 22px; border-width: 0 0 1px;
+  }
+  .cfg-c3d { width: var(--stage-w); max-width: none; }
+  .cfg__right { padding: 0 18px; gap: 20px; min-width: 0; width: 100%; box-sizing: border-box; }
+  .cfg-tap-hint { margin: 0; text-align: center; font-size: 13px; color: var(--cc-muted); }
+
+  /* one surface instead of a box inside a box */
+  .cfg-panel { border: 0; border-radius: 0; background: none; overflow: visible; }
+  .cfg-panel__head { padding: 4px 0 0; border-bottom: 0; }
+  .cfg-panel__head h2 { font-size: 18px; }
   .cfg-panel__icon { display: none; }
-  .cfg-panel__body { max-height: none; overflow: visible; padding: 4px 14px; }
-  .cfg-panel__foot { padding: 10px 14px 14px; }
-  .cfg-sw-grid { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 12px 6px; }
-  .cfg-sw__dot { width: 54px; height: 54px; }
-  .cfg-opt-grid, .cfg-premade-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cfg-panel__body { max-height: none; overflow: visible; padding: 0; }
+  .cfg-panel__foot { padding: 8px 0 0; border-top: 0; }
+  .cfg-group { padding: 18px 0 16px; }
+  .cfg-group h3 { font-size: 12.5px; font-weight: 600; margin-bottom: 14px; }
+  .cfg-sw-grid { grid-template-columns: repeat(4, 1fr); gap: 22px 8px; }
+  .cfg-sw__dot { width: 52px; height: 52px; }
+  .cfg-sw__name { color: var(--cc-muted); }
+  .cfg-sw.is-active .cfg-sw__name { color: var(--cc-text); }
+  .cfg-opt-grid, .cfg-premade-grid { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cfg-chips { gap: 10px; margin-inline: -18px; padding: 2px 18px 4px; }
+  .cfg-extras { gap: 16px; padding-top: 8px; }
 
   .cfg-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
     border-radius: 20px 20px 0 0; border-width: 1px 0 0;
-    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
     background: #0f1422;
-    gap: 8px;
+    gap: 10px;
   }
   .cfg-bar__amount { font-size: 20px; }
   .cfg-bar__reset span { display: none; }
   .cfg-bar__reset { padding: 11px; }
   .cfg-bar__add { padding-inline: 16px; font-size: 14.5px; }
+
+  /* messages sit above the total bar, never on the cart button */
+  body.cc-cfg-active .cc-toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 380px) {
@@ -317,28 +334,19 @@ body.cc-cfg-active { overflow-x: hidden; }
 @keyframes cfg-layer-in { from { opacity: 0; } }
 
 
-/* hotspots */
-.cfg-hot {
-  position: absolute; z-index: 500; width: 20px; height: 20px; margin: -10px 0 0 -10px; padding: 0;
-  border-radius: 50%; border: 2px solid #fff; cursor: pointer;
-  background: var(--cc-blue); box-shadow: 0 2px 6px rgba(0,0,0,.4);
-  transition: transform .15s;
+/* the open part lights up for a moment; on desktop the hovered part is tinted */
+.cfg-glow {
+  position: absolute; inset: 0; z-index: 500; pointer-events: none; opacity: 0;
+  background: var(--cc-blue);
+  -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat;
 }
-.cfg-hot:hover, .cfg-hot:focus-visible { transform: scale(1.15); }
-.cfg-hot.is-active { background: #fff; border-color: var(--cc-blue); border-width: 5px; transform: scale(1.15); }
-.cfg-hot__label {
-  position: absolute; top: 50%; left: calc(100% + 8px); transform: translateY(-50%) scale(.9);
-  white-space: nowrap; padding: 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: #fff;
-  background: #0b0f1a; border: 1px solid var(--cc-border-strong); pointer-events: none;
-  opacity: 0; transition: opacity .18s, transform .18s;
-}
-.cfg-hot.is-end .cfg-hot__label { left: auto; right: calc(100% + 8px); }
-.cfg-hot:hover .cfg-hot__label, .cfg-hot:focus-visible .cfg-hot__label, .cfg-hot.is-active .cfg-hot__label { opacity: 1; transform: translateY(-50%) scale(1); }
-.c3d.is-dragging .cfg-hot { opacity: 0; }
+.cfg-glow--flash { animation: cfg-flash 1.3s ease-out .15s; }
+.cfg-glow--hover { opacity: .28; }
+@keyframes cfg-flash { 0%, 100% { opacity: 0; } 22% { opacity: .6; } 45% { opacity: .12; } 65% { opacity: .5; } }
+.cfg-c3d.is-over { cursor: pointer; }
 
 /* tools row */
 .cfg-stage__tools { gap: 10px; }
-.cfg-surprise:hover svg { animation: cfg-roll .6s ease; }
 @keyframes cfg-roll { 50% { transform: rotate(180deg) scale(1.15); } to { transform: rotate(360deg); } }
 .cfg-history { display: inline-flex; gap: 6px; }
 .cfg-icon-btn {
@@ -367,11 +375,9 @@ html[dir="rtl"] .cfg-history svg { transform: scaleX(-1); }
 /* themes tile + panel */
 .cfg-tile--looks { grid-column: 1 / -1; align-items: center; }
 .cfg-tile__looks { display: flex; flex: none; }
-.cfg-tile__looks .cfg-look__thumb { width: 50px; height: 32px; filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
-.cfg-tile__looks .cfg-look__thumb + .cfg-look__thumb { margin-inline-start: -16px; }
-.cfg-panel__icon--looks { display: grid; place-items: center; color: var(--cc-blue); background: rgba(31,155,255,.12); }
-.cfg-panel__icon--looks svg { width: 24px; height: 24px; }
-.cfg-looks__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; padding: 8px 0 14px; }
+.cfg-tile__looks .cfg-look__pic { width: 64px; }
+.cfg-tile__looks .cfg-look__pic + .cfg-look__pic { margin-inline-start: -22px; }
+.cfg-looks__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; padding: 12px 0 18px; }
 .cfg-look {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 10px 12px;
   border-radius: 18px; cursor: pointer; font: inherit; color: var(--cc-text);
@@ -383,14 +389,34 @@ html[dir="rtl"] .cfg-history svg { transform: scaleX(-1); }
 @keyframes cfg-look-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 .cfg-look:hover { transform: translateY(-2px); border-color: #4a5878; }
 .cfg-look:active { transform: scale(.97); }
-.cfg-look__thumb { width: 92px; height: 58px; filter: drop-shadow(0 8px 12px rgba(0,0,0,.45)); }
+.cfg-look.is-active { border-color: var(--cc-blue); }
+.cfg-look__pic { position: relative; display: block; flex: none; width: 112px; aspect-ratio: 16 / 11; }
+.cfg-look__pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .cfg-look__name { font-weight: 700; font-size: 13.5px; }
-.cfg-look--surprise { background: var(--cc-surface-2); }
-.cfg-look__dice { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 16px; background: rgba(255,255,255,.12); }
-.cfg-look__dice svg { width: 32px; height: 32px; }
-.cfg-look--surprise:hover .cfg-look__dice svg { animation: cfg-roll .6s ease; }
+.cfg-look--surprise { justify-content: center; background: transparent; border-style: dashed; border-color: var(--cc-border-strong); }
+.cfg-look--surprise svg { width: 30px; height: 30px; color: var(--cc-muted); }
+.cfg-look--surprise:hover svg { animation: cfg-roll .6s ease; }
 .cfg-chip--looks svg { width: 18px; height: 18px; color: var(--cc-blue); }
 .cfg-chip--looks.is-active svg { color: #fff; }
+
+/* base price popup */
+.cfg-intro {
+  position: fixed; inset: 0; z-index: 1250; display: grid; place-items: center; padding: 24px;
+  background: rgba(3, 6, 15, .78); touch-action: none; animation: cfg-fade .2s ease both;
+}
+.cfg-intro__card {
+  width: min(360px, 100%); padding: 28px 24px 24px; border-radius: 22px; text-align: center;
+  background: var(--cc-surface); border: 1px solid var(--cc-border-strong); box-shadow: 0 30px 60px -30px rgba(0,0,0,.7);
+  animation: cfg-pop .3s cubic-bezier(.2,.8,.2,1) both;
+}
+body.cc-site .cfg-intro__card:focus-visible { outline: none; border-radius: 22px; }
+.cfg-intro__pic { display: block; width: 168px; aspect-ratio: 16 / 11; object-fit: contain; margin: 0 auto 18px; }
+.cfg-intro__card h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.cfg-intro__card p { margin: 0 0 24px; color: var(--cc-muted); font-size: 15px; line-height: 1.7; }
+.cfg-intro__card .cfg-intro__price { margin: 6px 0 10px; line-height: 1.2; }
+.cfg-intro__price strong { color: var(--cc-text); font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cfg-intro__price s { margin-inline-end: 10px; font-size: 18px; }
+.cfg-intro__card .cc-btn { width: 100%; }
 
 /* build sheet + drawer */
 .cfg-sheet {
@@ -446,23 +472,20 @@ html[dir="rtl"] .cfg-sheet--drawer .cfg-sheet__card { animation-name: cfg-drawer
 .cfg-fly { position: fixed; z-index: 1300; object-fit: contain; pointer-events: none; filter: drop-shadow(0 16px 30px rgba(0,0,0,.5)); }
 
 @media (max-width: 900px) {
-  .cfg-stage__tools { inset-inline-end: 8px; inset-inline-start: 8px; justify-content: space-between; gap: 6px; }
-  .cfg-stage__tools .cfg-flip span { display: none; }
-  .cfg-stage__tools .cfg-flip { padding: 0; width: 38px; height: 38px; justify-content: center; }
-  .cfg-stage__tools .cfg-surprise { width: auto; padding: 0 12px; }
-  .cfg-stage__tools .cfg-surprise span { display: inline; }
-  .cfg-icon-btn { width: 38px; height: 38px; background: rgba(10,14,30,.7); }
-  .cfg-stage__tools { flex-wrap: nowrap; }
-  .cfg-stage__tools .cfg-flip:first-child { order: 0; }
-  .cfg-hot { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
-  .cfg-hot__label { display: none; }
-  .cfg-hot.is-active .cfg-hot__label { display: block; font-size: 11px; padding: 3px 8px; }
+  /* tools live in the empty space between the two grips */
+  .cfg-stage__tools {
+    position: absolute; left: 0; right: 0; bottom: 14px; margin: 0; justify-content: center; gap: 6px; flex-wrap: nowrap; pointer-events: none;
+  }
+  .cfg-stage__tools > * { pointer-events: auto; }
+  .cfg-flip { padding: 0 12px 0 10px; height: 34px; gap: 6px; font-size: 12.5px; background: #0b0f1a; border-color: var(--cc-border-strong); }
+  .cfg-flip svg { width: 16px; height: 16px; }
+  .cfg-stage__tools .cfg-icon-btn { width: 34px; height: 34px; background: #0b0f1a; }
+  .cfg-stage__tools .cfg-icon-btn svg { width: 16px; height: 16px; }
   .cfg-bar__prog, .cfg-bar__specs { display: none; }
-  .cfg-looks__grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .cfg-look { padding: 10px 6px; border-radius: 16px; }
-  .cfg-look__thumb { width: 70px; height: 44px; }
-  .cfg-look__dice { width: 44px; height: 44px; }
-  .cfg-look__name { font-size: 12px; }
+  .cfg-looks__grid { grid-template-columns: 1fr 1fr; gap: 14px; padding: 16px 0 8px; }
+  .cfg-look { padding: 16px 8px 14px; border-radius: 16px; }
+  .cfg-look__pic { width: 118px; }
+  .cfg-look__name { font-size: 13px; }
   .cfg-sheet { place-items: end stretch; padding: 0; }
   .cfg-sheet__card { width: 100%; max-height: 86vh; border-radius: 26px 26px 0 0; padding-bottom: env(safe-area-inset-bottom); animation-name: cfg-up; }
   @keyframes cfg-up { from { transform: translateY(100%); } }
@@ -471,7 +494,7 @@ html[dir="rtl"] .cfg-sheet--drawer .cfg-sheet__card { animation-name: cfg-drawer
   .cfg-sheet--drawer .cfg-sheet__card, html[dir="rtl"] .cfg-sheet--drawer .cfg-sheet__card { height: auto; max-height: 92vh; border-radius: 26px 26px 0 0; animation-name: cfg-up; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cfg-stage__grid, .cfg-hot, .cfg-sweep, .cfg-layer, .cfg-look { animation: none !important; }
+  .cfg-layer, .cfg-look, .cfg-intro__card { animation: none !important; }
 }
 .cfg-loading {
   position: absolute; top: 16px; inset-inline-start: 16px; z-index: 5; width: 26px; height: 26px; border-radius: 50%;
@@ -483,8 +506,3 @@ html[dir="rtl"] .cfg-sheet--drawer .cfg-sheet__card { animation-name: cfg-drawer
 .cfg-added__stack { position: absolute; inset: 6%; animation: cfg-pop .5s .1s both; }
 .cfg-added__stack img { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; object-fit: contain; animation: none !important; }
 .cfg-added__stack.cfg-added__back { inset: auto 4% 4% auto; width: 34%; height: 34%; filter: drop-shadow(0 6px 10px rgba(0,0,0,.5)); }
-
-/* phones: the part chips already name the selected part; labels on the stage would cover other dots */
-@media (max-width: 900px), (pointer: coarse) {
-  .cfg-hot__label { display: none; }
-}

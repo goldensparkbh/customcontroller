@@ -98,7 +98,10 @@ const HEX_OF = {
 export function buildLook(look, cat) {
   const colors = {};
   Object.entries(look.parts).forEach(([pid, name]) => {
-    const e = findColor(cat.partsById[pid], name, HEX_OF[norm(name)]);
+    // a list means "first one in stock"; the nearest colour is only the last resort
+    const names = [].concat(name);
+    const part = cat.partsById[pid];
+    const e = names.map((n) => findColor(part, n)).find(Boolean) || findColor(part, names[0], HEX_OF[norm(names[0])]);
     if (e) colors[pid] = e.id;
   });
   return colors;
@@ -139,19 +142,3 @@ export function accentHex(selection) {
   }
   return null;
 }
-
-/* tap targets on the controller image (percent of the 16:11 frame) */
-export const HOTSPOTS = {
-  front: [
-    { part: 'Touch Pad', x: 50, y: 13 },
-    { part: 'Buttons', x: 83, y: 24 },
-    { part: 'Sticks', x: 36.5, y: 40 },
-    { part: 'PS Logo', x: 50, y: 43.5 },
-    { part: 'trimpiece', x: 50, y: 56 },
-    { part: 'shell', x: 12, y: 52 },
-  ],
-  back: [
-    { part: 'Triggers', x: 20, y: 9 },
-    { part: 'backshell', x: 50, y: 38 },
-  ],
-};

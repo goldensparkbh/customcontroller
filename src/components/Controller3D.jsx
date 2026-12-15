@@ -13,19 +13,22 @@ import './controller3d.css';
  *  silhouette: string - image used for the thickness layers (usually the bare front controller)
  *  flipped: boolean - controlled side; onFlipChange(next) fires when the user drags past 90°
  *  interactive: enable tilt/drag (default true)
+ *  onTap(x, y) / onHover(x, y): pointer position on the picture, 0..1 (hover gets null on leave)
  *  float: idle floating animation (default true)
  */
 const DEPTH_LAYERS = 6;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const Controller3D = forwardRef(function Controller3D(
-  { front, back, silhouette, flipped = false, onFlipChange, interactive = true, float = true, className = '', ariaLabel, children },
+  { front, back, silhouette, flipped = false, onFlipChange, onTap, onHover, interactive = true, float = true, className = '', ariaLabel, children },
   ref
 ) {
   const stageRef = useRef(null);
   const bodyRef = useRef(null);
   const state = useRef({ ry: flipped ? 180 : 0, rx: 0, tRy: flipped ? 180 : 0, tRx: 0, lx: 50, ly: 30, raf: 0, dragging: false, startX: 0, startRy: 0, moved: false });
   const [reduced, setReduced] = useState(false);
+  const cb = useRef({});
+  cb.current = { onTap, onHover };
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -102,11 +105,13 @@ const Controller3D = forwardRef(function Controller3D(
         const base = Math.round(s.tRy / 180) * 180;
         s.tRy = base + (px - 0.5) * 22;
         s.tRx = (0.5 - py) * 14;
+        cb.current.onHover?.(px, py);
       }
       kick();
     };
     const onLeave = () => {
       if (s.dragging) return;
+      cb.current.onHover?.(null);
       s.tRy = Math.round(s.tRy / 180) * 180; s.tRx = 0; s.lx = 50; s.ly = 30;
       kick();
     };
@@ -126,6 +131,10 @@ const Controller3D = forwardRef(function Controller3D(
       const snapped = Math.round(s.tRy / 180) * 180;
       s.tRy = snapped; s.tRx = 0;
       const isBack = Math.abs(((snapped % 360) + 360) % 360) === 180;
+      if (!s.moved && e.type === 'pointerup' && cb.current.onTap) {
+        const r = stage.getBoundingClientRect();
+        cb.current.onTap(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1));
+      }
       if (s.moved && onFlipChange && isBack !== flipped) onFlipChange(isBack);
       kick();
     };

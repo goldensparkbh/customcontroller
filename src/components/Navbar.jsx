@@ -108,8 +108,8 @@ const Navbar = () => {
           </nav>
 
           <div className="cc-nav__actions">
-            <CurrencyPill className="cc-hide-sm" />
-            <button type="button" className="cc-pill cc-hide-sm" onClick={toggleLang} aria-label={lang === 'ar' ? 'Switch to English' : 'التبديل للعربية'}>
+            <CurrencyPill />
+            <button type="button" className="cc-pill cc-lang" onClick={toggleLang} aria-label={lang === 'ar' ? 'Switch to English' : 'التبديل للعربية'}>
               <GlobeIcon />
               <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
             </button>
@@ -142,13 +142,6 @@ const Navbar = () => {
           </NavLink>
         ))}
         <NavLink to="/trackorder" tabIndex={open ? 0 : -1}>{t('ccNavTrack')}</NavLink>
-        <div className="cc-drawer__row">
-          <CurrencyPill />
-          <button type="button" className="cc-pill" onClick={toggleLang} tabIndex={open ? 0 : -1}>
-            <GlobeIcon />
-            <span>{t('ccLangLabel')}</span>
-          </button>
-        </div>
       </div>
     </>
   );
