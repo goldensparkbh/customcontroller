@@ -74,6 +74,12 @@ export const IconHomeBanners = (props) => (
     </svg>
 );
 
+export const IconHomeReviews = (props) => (
+    <svg {...base} aria-hidden {...props}>
+        <path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9L12 3.5z" />
+    </svg>
+);
+
 export const IconTranslations = (props) => (
     <svg {...base} aria-hidden {...props}>
         <path d="M12 21a9 9 0 100-18 9 9 0 000 18z" />
@@ -106,6 +112,7 @@ const NAV_ICON_MAP = {
     abandonedCarts: IconAbandonedCarts,
     discountCodes: IconDiscountCodes,
     homeBanners: IconHomeBanners,
+    homeReviews: IconHomeReviews,
     translations: IconTranslations,
     settings: IconSettings
 };

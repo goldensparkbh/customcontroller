@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getOrderNumber, padNumericString } from './recordNumbers';
-import { adminBatch, adminDeleteDoc, adminPatchDoc } from '../../services/backendApi.js';
+import { adminBatch, adminDeleteDoc, adminGetDoc, adminPatchDoc, adminSendTrackingEmail } from '../../services/backendApi.js';
 import { getOrderTotal, loadOrders } from './adminOrderData.js';
 import LoadingState from '../../components/LoadingState.jsx';
 import ShippingAddressDisplay from '../../components/ShippingAddressDisplay.jsx';
@@ -439,6 +439,8 @@ const AdminOrders = ({ lang = 'ar' }) => {
     const [paymentFilter, setPaymentFilter] = useState('all');
     const [urgencyFilter, setUrgencyFilter] = useState('all');
     const [saving, setSaving] = useState(false);
+    const [trackingEmailBusy, setTrackingEmailBusy] = useState(false);
+    const [trackingEmailNote, setTrackingEmailNote] = useState('');
     const [selectedOrderIds, setSelectedOrderIds] = useState(() => new Set());
     const [deletingOrders, setDeletingOrders] = useState(false);
     const selectAllCheckboxRef = useRef(null);
@@ -638,6 +640,10 @@ const AdminOrders = ({ lang = 'ar' }) => {
     }, [selectedOrder]);
 
     useEffect(() => {
+        setTrackingEmailNote('');
+    }, [selectedOrder?.id]);
+
+    useEffect(() => {
         if (!detailOpen) return undefined;
 
         const previousOverflow = document.body.style.overflow;
@@ -734,11 +740,52 @@ const AdminOrders = ({ lang = 'ar' }) => {
                     : order
             )));
             setOrderEditMode(false);
+            if (trackingNumber && trackingNumber !== getTrackingNumber(selectedOrder)) {
+                setTrackingEmailNote(isAr ? 'سيتم إرسال بريد التتبع للعميل تلقائياً.' : 'The tracking email is being sent to the customer.');
+                const savedOrderId = selectedOrder.id;
+                window.setTimeout(() => refreshOrderFromServer(savedOrderId), 4000);
+            }
         } catch (error) {
             console.error('Error updating status', error);
             alert('Failed to update status');
         } finally {
             setSaving(false);
+        }
+    };
+
+    const refreshOrderFromServer = async (orderId) => {
+        try {
+            const fresh = await adminGetDoc(`orders/${orderId}`);
+            if (!fresh || typeof fresh !== 'object') return;
+            setOrders((current) => current.map((order) => (
+                order.id === orderId
+                    ? { ...order, trackingEmail: fresh.trackingEmail, trackingEmailSentFor: fresh.trackingEmailSentFor }
+                    : order
+            )));
+        } catch (error) {
+            console.warn('Could not refresh order', error);
+        }
+    };
+
+    const handleSendTrackingEmail = async () => {
+        if (!selectedOrder || trackingEmailBusy) return;
+        if (!getTrackingNumber(selectedOrder)) {
+            alert(isAr ? 'احفظ رقم التتبع أولاً.' : 'Save a tracking number first.');
+            return;
+        }
+        setTrackingEmailBusy(true);
+        setTrackingEmailNote('');
+        try {
+            const result = await adminSendTrackingEmail(selectedOrder.id, { force: true });
+            setTrackingEmailNote(result?.status === 'sent'
+                ? (isAr ? `تم الإرسال إلى ${result.to}` : `Sent to ${result.to}`)
+                : `${isAr ? 'لم يتم الإرسال' : 'Not sent'}: ${result?.status || ''} ${result?.error || ''}`.trim());
+            await refreshOrderFromServer(selectedOrder.id);
+        } catch (error) {
+            console.error('Tracking email failed', error);
+            setTrackingEmailNote(isAr ? 'فشل إرسال بريد التتبع.' : 'Failed to send the tracking email.');
+        } finally {
+            setTrackingEmailBusy(false);
         }
     };
 
@@ -1712,6 +1759,51 @@ const AdminOrders = ({ lang = 'ar' }) => {
                                         </button>
                                     </div>
                                 </div>
+                                <div style={{ marginTop: '0.85rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.88rem', color: 'var(--admin-muted)' }}>
+                                    <div>
+                                        {selectedOrder.trackingEmail?.status === 'sent'
+                                            ? (isAr
+                                                ? `بريد التتبع أُرسل (${selectedOrder.trackingEmail.trackingNumber}) إلى ${selectedOrder.trackingEmail.to}${selectedOrder.trackingEmail.sentAt ? ` · ${new Date(selectedOrder.trackingEmail.sentAt).toLocaleString()}` : ''}`
+                                                : `Tracking email sent (${selectedOrder.trackingEmail.trackingNumber}) to ${selectedOrder.trackingEmail.to}${selectedOrder.trackingEmail.sentAt ? ` · ${new Date(selectedOrder.trackingEmail.sentAt).toLocaleString()}` : ''}`)
+                                            : selectedOrder.trackingEmail?.status
+                                                ? <span style={{ color: '#f0883e' }}>{isAr ? 'بريد التتبع: ' : 'Tracking email: '}{selectedOrder.trackingEmail.status}{selectedOrder.trackingEmail.error ? ` (${selectedOrder.trackingEmail.error})` : ''}</span>
+                                                : (isAr ? 'لم يُرسل بريد تتبع بعد.' : 'No tracking email sent yet.')}
+                                        {trackingEmailNote ? <div style={{ marginTop: '0.3rem', color: 'var(--admin-text)' }}>{trackingEmailNote}</div> : null}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleSendTrackingEmail}
+                                        disabled={trackingEmailBusy || !getTrackingNumber(selectedOrder)}
+                                        style={{
+                                            padding: '0.5rem 0.9rem',
+                                            borderRadius: '6px',
+                                            border: '1px solid var(--admin-border-strong)',
+                                            background: 'transparent',
+                                            color: 'var(--admin-text)',
+                                            fontWeight: 600,
+                                            cursor: trackingEmailBusy ? 'wait' : 'pointer',
+                                            opacity: trackingEmailBusy || !getTrackingNumber(selectedOrder) ? 0.55 : 1
+                                        }}
+                                    >
+                                        {trackingEmailBusy
+                                            ? (isAr ? 'جاري الإرسال...' : 'Sending...')
+                                            : (selectedOrder.trackingEmail?.status === 'sent'
+                                                ? (isAr ? 'إعادة إرسال بريد التتبع' : 'Resend tracking email')
+                                                : (isAr ? 'إرسال بريد التتبع' : 'Send tracking email'))}
+                                    </button>
+                                </div>
+                                {(selectedOrder.priceReviewRequired || selectedOrder.amountCheck || selectedOrder.pricingCheck?.status === 'mismatch') ? (
+                                    <div style={{ marginTop: '0.75rem', padding: '0.6rem 0.75rem', borderRadius: '6px', border: '1px solid rgba(248,81,73,0.4)', background: 'rgba(248,81,73,0.08)', color: '#f85149', fontSize: '0.85rem' }}>
+                                        {isAr ? 'تنبيه أسعار: ' : 'Price check: '}
+                                        {selectedOrder.amountCheck
+                                            ? (isAr
+                                                ? `العميل دفع ${selectedOrder.amountCheck.clientTotal} والشحن كان مجانياً (الفرق ${selectedOrder.amountCheck.difference}).`
+                                                : `Customer paid ${selectedOrder.amountCheck.clientTotal} although shipping was free (difference ${selectedOrder.amountCheck.difference}).`)
+                                            : (isAr
+                                                ? `السعر المحسوب في الخادم ${selectedOrder.pricingCheck?.serverTotal} والمرسل من المتصفح ${selectedOrder.pricingCheck?.clientTotal}.`
+                                                : `Server price ${selectedOrder.pricingCheck?.serverTotal}, browser sent ${selectedOrder.pricingCheck?.clientTotal}.`)}
+                                    </div>
+                                ) : null}
                             </div>
 
                             <div style={{ display: 'grid', gap: '0.9rem' }}>

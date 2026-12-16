@@ -120,6 +120,7 @@ function ArtistsPage() {
   return (
     <div className="shop-page">
       <section className="shop-hero">
+        <img className="shop-hero-bg" src="/assets/shop/shop-dragon.webp" alt="" fetchpriority="high" />
         <div className="shop-hero-copy">
           <p className="shop-kicker">{t('shopHeroKicker')}</p>
           <h1>
@@ -149,9 +150,6 @@ function ArtistsPage() {
               </div>
             </div>
           </div>
-        </div>
-        <div className="shop-hero-visual">
-          <img src="/assets/shop/shop-hero-lava.png" alt="" />
         </div>
       </section>
 

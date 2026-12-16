@@ -7,6 +7,7 @@ import { addShopDesignToCart } from '../utils/shopCart.js';
 import { fetchArtistProduct } from '../services/backendApi.js';
 import { isArtistSold } from '../lib/artistProducts.js';
 import LoadingState from '../components/LoadingState.jsx';
+import { useSeo, SITE_URL } from '../lib/seo.js';
 
 function CartIcon() {
   return (
@@ -89,6 +90,33 @@ function ArtistDetailPage() {
       alive = false;
     };
   }, [artistId]);
+
+  const seoName = design ? (isAr ? design.nameAr : design.nameEn) || design.nameEn : '';
+  const seoDesc = design ? String((isAr ? design.bioAr : design.bioEn) || design.cardEn || '').slice(0, 300) : '';
+  useSeo(design ? {
+    title: seoName,
+    description: seoDesc,
+    path: `/artists/${artistId}`,
+    image: design.image,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: design.cardEn || design.nameEn,
+      description: seoDesc,
+      image: (design.gallery?.length ? design.gallery : [design.image]).filter(Boolean),
+      sku: design.itemNumber || design.id,
+      category: 'PS5 controller',
+      brand: { '@type': 'Brand', name: 'Custom Controller' },
+      offers: {
+        '@type': 'Offer',
+        url: `${SITE_URL}/artists/${artistId}`,
+        priceCurrency: 'BHD',
+        price: Number(design.price || 0).toFixed(3),
+        availability: isArtistSold(design) ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+        seller: { '@id': `${SITE_URL}/#store` },
+      },
+    },
+  } : null, [design, lang, artistId]);
 
   if (design === undefined) {
     return <LoadingState message={t('loadingConfigurator')} />;

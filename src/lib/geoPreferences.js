@@ -14,6 +14,8 @@ export const DEFAULT_DISPLAY_CURRENCY = 'SAR';
 let sessionCountry = DEFAULT_CHECKOUT_COUNTRY;
 let sessionCurrency = DEFAULT_DISPLAY_CURRENCY;
 let geoDetectedThisSession = false;
+/* once the visitor picks a currency, detection never overrides it */
+let currencyPicked = false;
 
 export function getSessionCountry() {
   return sessionCountry;
@@ -83,6 +85,7 @@ export function setSessionCountry(countryCode) {
 export function setSessionCurrency(currencyCode) {
   const next = SUPPORTED_CODES.includes(currencyCode) ? currencyCode : DEFAULT_DISPLAY_CURRENCY;
   sessionCurrency = next;
+  currencyPicked = true;
   window.dispatchEvent(
     new CustomEvent('ez-currency-change', { detail: { currency: next } })
   );
@@ -90,11 +93,11 @@ export function setSessionCurrency(currencyCode) {
 
 /**
  * Detect visitor country/currency from IP for this browser session only.
- * @param {{ force?: boolean }} [opts] — force re-detect (e.g. when opening configurator)
+ * @param {{ force?: boolean }} [opts] - force re-detect (e.g. when opening configurator)
  * @returns {Promise<{ country: string, currency: string, applied: boolean }>}
  */
 export async function bootstrapGeoPreferences({ force = false } = {}) {
-  if (geoDetectedThisSession && !force) {
+  if (geoDetectedThisSession && (!force || currencyPicked)) {
     return { country: sessionCountry, currency: sessionCurrency, applied: false };
   }
 
@@ -107,7 +110,7 @@ export async function bootstrapGeoPreferences({ force = false } = {}) {
 
   const resolved = resolveGeoPreferences(geo);
   sessionCountry = resolved.country;
-  sessionCurrency = resolved.currency;
+  if (!currencyPicked) sessionCurrency = resolved.currency;
   geoDetectedThisSession = true;
   publishSessionPreferences();
 

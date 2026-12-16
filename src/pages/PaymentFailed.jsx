@@ -13,7 +13,7 @@ const failedMarkup = `
 <div class="page-content" style="padding-top:80px; display:flex; justify-content:center;">
   <div class="card" style="max-width:480px; width:100%; text-align:center;">
     <div class="card-title" data-i18n="paymentFailedTitle" style="color: #ff4d4d;">فشل الدفع</div>
-    <div style="font-size:3rem; margin:20px 0;">❌</div>
+    <span class="cc-status-ic cc-status-ic--bad" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg></span>
     <div id="failMessage" data-i18n="paymentFailedMessage" style="font-size:1rem; margin:10px 0;">لم تكتمل عملية الدفع بنجاح.</div>
     <div id="redirectMsg" data-i18n="redirectingCart" style="font-size:0.9rem; margin-top:10px; opacity:0.7;">جاري التحويل للسلة...</div>
   </div>

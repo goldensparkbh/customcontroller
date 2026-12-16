@@ -13,8 +13,8 @@ const orderSuccessMarkup = `
 <div class="page-content" style="padding-top:80px; display:flex; justify-content:center;">
   <div class="card" style="max-width:480px; width:100%; text-align:center;">
     <div class="card-title" data-i18n="orderSuccessTitle">تم استلام الطلب</div>
-    <div style="font-size:3rem; margin:20px 0;">✅</div>
-    <div id="contactMsg" data-i18n="orderContactMessage" style="font-size:1.1rem; margin:10px 0; line-height: 1.5;">شكراً لك! تم استلام طلبك بنجاح.<br>سنتواصل معك قريباً لتأكيد التفاصيل.</div>
+    <span class="cc-status-ic cc-status-ic--ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+    <div id="contactMsg" data-i18n="orderContactMessage" style="font-size:1.1rem; margin:10px 0; line-height: 1.5;">شكراً لك! تم استلام طلبك بنجاح. سنتواصل معك قريباً لتأكيد التفاصيل.</div>
     <button id="homeBtn" class="place-order-btn" style="margin-top: 20px;" data-i18n="orderOkBtn">تم</button>
   </div>
 </div>

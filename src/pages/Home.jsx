@@ -1,585 +1,509 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { i18n } from '../i18n.js';
-import { fetchHomeBanners } from '../services/backendApi.js';
-import { getBannerDurationMs, getDefaultHomeBanners } from '../lib/homeBanners.js';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { fetchArtistCatalog, fetchHomeBanners, fetchHomeReviews } from '../services/backendApi.js';
+import { getBannerDurationMs } from '../lib/homeBanners.js';
+import { useLang } from '../context/LangContext.jsx';
+import { useCurrency } from '../context/CurrencyContext.jsx';
+import { useShopSettings } from '../lib/shopSettings.js';
+import { useSeo, SITE_URL } from '../lib/seo.js';
+import { useReveal } from '../lib/useReveal.js';
+import { addShopDesignToCart } from '../utils/shopCart.js';
+import { getActiveDiscount, applyDiscount } from '../lib/pricing.js';
+import Controller3D from '../components/Controller3D.jsx';
+import { getCatalogOnce } from '../lib/catalogOnce.js';
+import CtaLabel from '../components/CtaLabel.jsx';
+import { stageSrc } from './configurator/partImages.js';
+import './home/home.css';
 
-const JOURNEY_STEPS = [
-  { num: '01', titleKey: 'homeStep1Title', descKey: 'homeStep1Desc', image: '/assets/home-step-customize.png' },
-  { num: '02', titleKey: 'homeStep2Title', descKey: 'homeStep2Desc', image: '/assets/home-step-pay.png' },
-  { num: '03', titleKey: 'homeStep3Title', descKey: 'homeStep3Desc', image: '/assets/home-step-deliver.png' },
-];
+const FRONT = '/assets/controller.webp';
+const BACK = '/assets/controller_back5.webp';
 
-const FEATURES = [
-  { titleKey: 'homeFeature1Title', descKey: 'homeFeature1Desc', icon: 'preview' },
-  { titleKey: 'homeFeature2Title', descKey: 'homeFeature2Desc', icon: 'designs' },
-  { titleKey: 'homeFeature3Title', descKey: 'homeFeature3Desc', icon: 'parts' },
-  { titleKey: 'homeFeature4Title', descKey: 'homeFeature4Desc', icon: 'delivery' },
-];
-
-function FeatureIcon({ type }) {
-  const props = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' };
-  if (type === 'preview') {
-    return (
-      <svg {...props}>
-        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    );
+/* ---------- icons ---------- */
+function Icon({ name }) {
+  const p = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  switch (name) {
+    case 'shield': return <svg {...p}><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z" /><path d="m8.8 12 2.2 2.2 4.4-4.4" /></svg>;
+    case 'truck': return <svg {...p}><path d="M3 6.5h11v9H3zM14 9.5h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.7" /><circle cx="17" cy="17.5" r="1.7" /></svg>;
+    case 'lock': return <svg {...p}><rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg>;
+    case 'hand': return <svg {...p}><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-6.5v-1a1.5 1.5 0 0 1 3 0V12m0-6a1.5 1.5 0 0 1 3 0v7.5a7 7 0 0 1-7 7h-.6a6 6 0 0 1-4.6-2.2L3.5 15a1.6 1.6 0 0 1 2.4-2.1L8 15" /></svg>;
+    case 'magnet': return <svg {...p}><path d="M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0V4Z" /><path d="M5 8h4M15 8h4" /></svg>;
+    case 'eye': return <svg {...p}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>;
+    case 'layers': return <svg {...p}><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></svg>;
+    case 'globe': return <svg {...p}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>;
+    case 'arrow': return <svg {...p}><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+    case 'chevL': return <svg {...p}><path d="m15 6-6 6 6 6" /></svg>;
+    case 'chevR': return <svg {...p}><path d="m9 6 6 6-6 6" /></svg>;
+    case 'plus': return <svg {...p}><path d="M12 5v14M5 12h14" /></svg>;
+    case 'cart': return <svg {...p}><path d="M2.5 3.5h2.6l2.3 11a2 2 0 0 0 2 1.6h8.1a2 2 0 0 0 1.9-1.5l1.6-6.9H6" /><circle cx="10" cy="20" r="1.4" /><circle cx="17.5" cy="20" r="1.4" /></svg>;
+    default: return null;
   }
-  if (type === 'designs') {
-    return (
-      <svg {...props}>
-        <rect x="3" y="3" width="7" height="7" rx="1" />
-        <rect x="14" y="3" width="7" height="7" rx="1" />
-        <rect x="3" y="14" width="7" height="7" rx="1" />
-        <rect x="14" y="14" width="7" height="7" rx="1" />
-      </svg>
-    );
-  }
-  if (type === 'parts') {
-    return (
-      <svg {...props}>
-        <circle cx="12" cy="12" r="3" />
-        <path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...props}>
-      <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-    </svg>
-  );
 }
 
-function HomePage() {
-  const navigate = useNavigate();
-  const [lang, setLang] = useState(() => localStorage.getItem('ez_lang') || 'ar');
-  const [trackIndex, setTrackIndex] = useState(0);
-  const [bannerTransition, setBannerTransition] = useState(true);
-  const [isBannerPaused, setIsBannerPaused] = useState(false);
-  const [isRtl, setIsRtl] = useState(() => (localStorage.getItem('ez_lang') || 'ar') === 'ar');
-  const [bannerSlides, setBannerSlides] = useState(() => getDefaultHomeBanners(localStorage.getItem('ez_lang') || 'ar'));
-  const parallaxRef = useRef(null);
-  const trackRef = useRef(null);
+/* ---------- banner slider ---------- */
+const DESIGNED_SLIDES = [
+  { id: 'tmr', image: '/assets/home-banners/home-banner-pro-quality.webp', a: 'ccBannerTmrA', b: 'ccBannerTmrB', link: '/configurator', cta: 'ccBannerTmrCta', pill: true },
+  { id: 'design', image: '/assets/home-banners/home-banner-3d-customize.webp', a: 'ccBannerDesignA', b: 'ccBannerDesignB', sub: 'ccBannerDesignSub', link: '/configurator', cta: 'ccHeroCta' },
+  { id: 'ready', image: '/assets/home-banners/home-banner-premade.webp', a: 'ccBannerReadyA', b: 'ccBannerReadyB', sub: 'ccBannerReadySub', link: '/artists', cta: 'ccHeroCtaAlt' },
+  { id: 'ship', image: '/assets/home-banners/home-banner-checkout.webp', a: 'ccBannerShipA', b: 'ccBannerShipB', sub: 'ccBannerShipSub', link: '/configurator', cta: 'ccHeroCta' },
+];
 
-  const loopSlides = useMemo(() => {
-    if (bannerSlides.length <= 1) return bannerSlides;
-    return [...bannerSlides, bannerSlides[0]];
-  }, [bannerSlides]);
-
-  const activeBannerIndex = bannerSlides.length
-    ? trackIndex % bannerSlides.length
-    : 0;
-
-  const t = (key) => (i18n[lang] && i18n[lang][key]) || (i18n.en && i18n.en[key]) || key;
-
-  const goToConfigurator = () => {
-    navigate('/configurator');
-  };
-
-  useEffect(() => {
-    const onLang = () => {
-      const next = localStorage.getItem('ez_lang') || 'ar';
-      setLang(next);
-      setIsRtl(next === 'ar');
-      setTrackIndex(0);
-      setBannerTransition(true);
-    };
-    window.addEventListener('ez-lang-change', onLang);
-    return () => window.removeEventListener('ez-lang-change', onLang);
-  }, []);
+function BannerSlider({ t, lang, money, threshold }) {
+  const [remote, setRemote] = useState(null);
+  const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touch = useRef(null);
 
   useEffect(() => {
     let alive = true;
-    (async () => {
-      try {
-        const data = await fetchHomeBanners();
+    fetchHomeBanners()
+      .then((d) => {
         if (!alive) return;
-        const locale = lang === 'ar' ? 'ar' : 'en';
-        const remote = Array.isArray(data[locale])
-          ? data[locale].filter((item) => item && item.enabled !== false)
-          : [];
-        const hasSaved = Boolean(data.updatedAt)
-          || (Array.isArray(data.ar) && data.ar.length > 0)
-          || (Array.isArray(data.en) && data.en.length > 0);
-        setBannerSlides(remote.length ? remote : (hasSaved ? [] : getDefaultHomeBanners(locale)));
-        setTrackIndex(0);
-        setBannerTransition(true);
-      } catch {
-        if (!alive) return;
-        setBannerSlides(getDefaultHomeBanners(lang === 'ar' ? 'ar' : 'en'));
-        setTrackIndex(0);
-        setBannerTransition(true);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
+        const list = Array.isArray(d && d[lang]) ? d[lang].filter((b) => b && b.enabled !== false && b.imageUrl) : [];
+        setRemote(list);
+      })
+      .catch(() => alive && setRemote([]));
+    return () => { alive = false; };
   }, [lang]);
 
-  useEffect(() => {
-    if (isBannerPaused || bannerSlides.length <= 1) return undefined;
-    if (trackIndex >= bannerSlides.length) return undefined;
+  const slides = useMemo(() => {
+    if (remote && remote.length) {
+      return remote.map((b, n) => ({
+        id: b.id || `r${n}`, image: b.imageUrl, title: b.title, subText: b.subtitle,
+        link: b.linkUrl, ctaText: b.linkLabel, newTab: b.linkNewTab, duration: getBannerDurationMs(b),
+      }));
+    }
+    return DESIGNED_SLIDES.map((s) => ({ ...s, duration: 5200 }));
+  }, [remote]);
 
-    const currentSlide = bannerSlides[trackIndex];
-    const duration = getBannerDurationMs(currentSlide);
-    const timer = window.setTimeout(() => {
-      setTrackIndex((prev) => prev + 1);
-    }, duration);
-
-    return () => window.clearTimeout(timer);
-  }, [isBannerPaused, bannerSlides, trackIndex]);
-
-  const handleTrackTransitionEnd = useCallback((e) => {
-    if (e.target !== trackRef.current) return;
-    if (e.propertyName !== 'transform') return;
-    if (bannerSlides.length <= 1) return;
-    if (trackIndex !== bannerSlides.length) return;
-
-    setBannerTransition(false);
-    setTrackIndex(0);
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        setBannerTransition(true);
-      });
-    });
-  }, [bannerSlides.length, trackIndex]);
+  const count = slides.length;
+  const cur = slides[i % count];
+  const go = (n) => setI(((n % count) + count) % count);
 
   useEffect(() => {
-    const root = parallaxRef.current;
-    if (!root) return undefined;
+    if (paused || count < 2) return undefined;
+    const id = window.setTimeout(() => go(i + 1), cur?.duration || 5000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i, paused, count, cur]);
 
-    const layers = root.querySelectorAll('[data-parallax-speed]');
-    let frame = 0;
+  const onTouchStart = (e) => { touch.current = e.touches[0].clientX; };
+  const onTouchEnd = (e) => {
+    if (touch.current == null) return;
+    const dx = e.changedTouches[0].clientX - touch.current;
+    touch.current = null;
+    if (Math.abs(dx) < 40) return;
+    const forward = lang === 'ar' ? dx > 0 : dx < 0;
+    go(i + (forward ? 1 : -1));
+  };
 
-    const onScroll = () => {
-      if (frame) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        const rect = root.getBoundingClientRect();
-        const viewH = window.innerHeight;
-        if (rect.bottom < 0 || rect.top > viewH) return;
-
-        const progress = (viewH - rect.top) / (viewH + rect.height);
-        layers.forEach((el) => {
-          const speed = parseFloat(el.getAttribute('data-parallax-speed') || '0.2');
-          const offset = (progress - 0.5) * speed * 120;
-          el.style.transform = `translate3d(0, ${offset}px, 0)`;
-        });
-      });
-    };
-
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  useEffect(() => {
-    const reveals = document.querySelectorAll('.home-reveal');
-    if (!reveals.length) return undefined;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) entry.target.classList.add('is-visible');
-        });
-      },
-      { threshold: 0.15, rootMargin: '0px 0px -40px 0px' }
-    );
-
-    reveals.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    document.body.classList.add('home-page-active');
-    document.documentElement.style.overflowY = 'auto';
-    document.body.style.overflowY = 'auto';
-
-    const yearEl = document.getElementById('year');
-    if (yearEl) yearEl.textContent = new Date().getFullYear().toString();
-
-    const translations = i18n;
-
-    let currentLang = localStorage.getItem('ez_lang') || 'ar';
-
-    function applyLangAttributes() {
-      document.documentElement.lang = currentLang;
-      document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+  const renderCta = (s) => {
+    const label = s.ctaText || (s.cta ? t(s.cta) : '');
+    if (!label || !s.link) return null;
+    if (/^https?:/i.test(s.link) || s.link.startsWith('#')) {
+      return <a className="cc-btn cc-btn--primary hb-cta" href={s.link} target={s.newTab ? '_blank' : undefined} rel={s.newTab ? 'noopener noreferrer' : undefined}>{label}</a>;
     }
-
-    function applyTranslations() {
-      const dict = translations[currentLang];
-
-      document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (dict[key]) el.textContent = dict[key];
-      });
-
-      document.querySelectorAll('[data-i18n-html]').forEach(el => {
-        const key = el.getAttribute('data-i18n-html');
-        if (dict[key]) el.innerHTML = dict[key];
-      });
-
-      const langToggle = document.getElementById('langToggle');
-      if (langToggle) langToggle.textContent = currentLang === 'ar' ? 'EN' : 'AR';
-      const mobileLangToggle = document.getElementById('mobileLangToggle');
-      if (mobileLangToggle) mobileLangToggle.textContent = currentLang === 'ar' ? 'EN' : 'AR';
-    }
-
-    function setLanguage(lang) {
-      currentLang = lang;
-      localStorage.setItem('ez_lang', lang);
-      applyLangAttributes();
-      applyTranslations();
-    }
-
-    const langToggle = document.getElementById('langToggle');
-    const contactForm = document.getElementById('contactForm');
-
-    const handleLangToggle = () => {
-      setLanguage(currentLang === 'ar' ? 'en' : 'ar');
-    };
-
-    const handleContactSubmit = (e) => {
-      e.preventDefault();
-      alert(translations[currentLang].formSuccess);
-      contactForm?.reset();
-    };
-
-    langToggle?.addEventListener('click', handleLangToggle);
-    contactForm?.addEventListener('submit', handleContactSubmit);
-
-    applyLangAttributes();
-    applyTranslations();
-
-    return () => {
-      document.body.classList.remove('home-page-active');
-      document.body.style.overflowY = '';
-      document.documentElement.style.overflowY = '';
-      langToggle?.removeEventListener('click', handleLangToggle);
-      contactForm?.removeEventListener('submit', handleContactSubmit);
-    };
-  }, []);
-
-  const goToBanner = useCallback((targetIndex) => {
-    if (bannerSlides.length <= 1) return;
-
-    const atClone = trackIndex === bannerSlides.length;
-    if (atClone) {
-      setBannerTransition(false);
-      setTrackIndex(0);
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          setBannerTransition(true);
-          if (targetIndex !== 0) setTrackIndex(targetIndex);
-        });
-      });
-      return;
-    }
-
-    setTrackIndex(targetIndex);
-  }, [bannerSlides.length, trackIndex]);
-
-  const renderBannerSlide = (slide) => {
-    const hasImage = Boolean(slide.imageUrl);
-    const content = (
-      <>
-        <div className="home-banner-glow" aria-hidden="true" />
-        {hasImage ? <div className="home-banner-image-overlay" aria-hidden="true" /> : null}
-        {slide.eyebrow ? <p className="home-banner-eyebrow">{slide.eyebrow}</p> : null}
-        {slide.title ? <h2 className="home-banner-title">{slide.title}</h2> : null}
-        {slide.subtitle ? <p className="home-banner-sub">{slide.subtitle}</p> : null}
-        {slide.linkUrl ? (
-          <span className="home-banner-link-preview">{slide.linkLabel || slide.linkUrl}</span>
-        ) : null}
-      </>
-    );
-
-    const className = `home-banner-slide home-banner-slide--${slide.accent || 'cyan'}${hasImage ? ' home-banner-slide--has-image' : ''}`;
-    const style = hasImage ? { backgroundImage: `url("${slide.imageUrl}")` } : undefined;
-
-    if (slide.linkUrl) {
-      if (slide.linkUrl.startsWith('#')) {
-        return (
-          <button
-            type="button"
-            className={`${className} home-banner-slide--link`}
-            style={style}
-            onClick={() => document.querySelector(slide.linkUrl)?.scrollIntoView({ behavior: 'smooth' })}
-          >
-            {content}
-          </button>
-        );
-      }
-      const isExternal = /^https?:\/\//i.test(slide.linkUrl);
-      if (isExternal) {
-        return (
-          <a
-            href={slide.linkUrl}
-            className={className}
-            style={style}
-            target={slide.linkNewTab ? '_blank' : undefined}
-            rel={slide.linkNewTab ? 'noopener noreferrer' : undefined}
-          >
-            {content}
-          </a>
-        );
-      }
-      return (
-        <button type="button" className={`${className} home-banner-slide--link`} style={style} onClick={() => navigate(slide.linkUrl)}>
-          {content}
-        </button>
-      );
-    }
-
-    return (
-      <article className={className} style={style}>
-        {content}
-      </article>
-    );
+    return <Link className="cc-btn cc-btn--duo hb-cta" to={s.link}><CtaLabel>{label}</CtaLabel></Link>;
   };
 
   return (
-    <div className="home-page">
-      <section className="hero">
-        <video className="hero-video" autoPlay muted loop playsInline>
-          <source src="/assets/back.mp4" type="video/mp4" />
-        </video>
-        <div className="hero-overlay"></div>
-
-        <div
-          className="home-banner"
-          onMouseEnter={() => setIsBannerPaused(true)}
-          onMouseLeave={() => setIsBannerPaused(false)}
-          onFocus={() => setIsBannerPaused(true)}
-          onBlur={() => setIsBannerPaused(false)}
-        >
-          {bannerSlides.length > 0 ? (
-            <>
-              <div className="home-banner-viewport">
-                <div
-                  ref={trackRef}
-                  className={`home-banner-track${bannerTransition ? '' : ' home-banner-track--instant'}`}
-                  onTransitionEnd={handleTrackTransitionEnd}
-                  style={{
-                    transform: isRtl
-                      ? `translateX(calc(${trackIndex} * 100%))`
-                      : `translateX(calc(-${trackIndex} * 100%))`,
-                  }}
-                >
-                  {loopSlides.map((slide, i) => (
-                    <React.Fragment key={i === bannerSlides.length ? `${slide.id}-clone` : slide.id}>
-                      {renderBannerSlide(slide)}
-                    </React.Fragment>
-                  ))}
-                </div>
-              </div>
-              {bannerSlides.length > 1 ? (
-                <div className="home-banner-dots" role="tablist" aria-label="Promotional banners">
-                  {bannerSlides.map((slide, i) => (
-                    <button
-                      key={slide.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={activeBannerIndex === i}
-                      aria-label={`Banner ${i + 1}`}
-                      className={`home-banner-dot${activeBannerIndex === i ? ' is-active' : ''}`}
-                      onClick={() => goToBanner(i)}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </>
-          ) : null}
-        </div>
-
-        <div className="hero-inner">
-          <div>
-            <h1 className="hero-title" data-i18n-html="heroTitle"></h1>
-            <p className="hero-sub" data-i18n="heroSub"></p>
-            <div className="hero-actions">
-              <button className="hero-btn primary" type="button" data-i18n="heroCreateBtn" onClick={goToConfigurator}></button>
-            </div>
+    <section
+      className="hb"
+      aria-roledescription="carousel"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
+      {slides.map((s, n) => (
+        <div key={s.id} className={`hb-slide hb-slide--${s.id}${n === i ? ' is-on' : ''}`} aria-hidden={n !== i} role="group" aria-roledescription="slide">
+          <img
+            className="hb-img"
+            src={s.image}
+            alt=""
+            loading={n === 0 ? 'eager' : 'lazy'}
+            fetchpriority={n === 0 ? 'high' : 'low'}
+            decoding="async"
+          />
+          <div className="hb-shade" />
+          <div className="cc-container hb-copy">
+            {s.a ? (
+              <>
+                <p className="hb-title">
+                  <span className="hb-title__a">{t(s.a)}</span>
+                  <span className={s.pill ? 'hb-pill' : 'hb-title__b'}>
+                    {s.id === 'tmr'
+                      ? t(s.b).split('TMR').flatMap((part, k, arr) => (k < arr.length - 1 ? [part, <b key={k}>TMR</b>] : [part]))
+                      : t(s.b, { threshold: money(threshold) })}
+                  </span>
+                </p>
+                {s.sub && <p className="hb-sub">{t(s.sub)}</p>}
+              </>
+            ) : (
+              <>
+                {s.title && <p className="hb-title"><span className="hb-title__a">{s.title}</span></p>}
+                {s.subText && <p className="hb-sub">{s.subText}</p>}
+              </>
+            )}
+            {n === i && renderCta(s)}
           </div>
         </div>
-      </section>
+      ))}
 
-      <section className="home-showcase" ref={parallaxRef}>
-        <div className="home-showcase-inner home-reveal">
-          <div className="home-showcase-copy">
-            <p className="home-eyebrow" data-i18n="homeShowcaseEyebrow" />
-            <h2 className="home-section-title" data-i18n="homeShowcaseTitle" />
-            <p className="home-section-sub" data-i18n="homeShowcaseSub" />
-            <button className="hero-btn primary home-showcase-cta" type="button" data-i18n="heroCreateBtn" onClick={goToConfigurator} />
+      {count > 1 && (
+        <>
+          <button type="button" className="hb-arrow hb-arrow--prev" onClick={() => go(i - 1)} aria-label={t('ccBannerPrev')}><Icon name={lang === 'ar' ? 'chevR' : 'chevL'} /></button>
+          <button type="button" className="hb-arrow hb-arrow--next" onClick={() => go(i + 1)} aria-label={t('ccBannerNext')}><Icon name={lang === 'ar' ? 'chevL' : 'chevR'} /></button>
+          <div className="hb-dots">
+            {slides.map((s, n) => (
+              <button
+                key={s.id}
+                type="button"
+                className={n === i ? 'is-on' : ''}
+                onClick={() => go(n)}
+                aria-label={t('ccBannerGo', { n: n + 1 })}
+                aria-current={n === i}
+              >
+                {n === i && !paused && <span style={{ animationDuration: `${cur?.duration || 5000}ms` }} />}
+              </button>
+            ))}
           </div>
-          <div className="home-showcase-visual">
-            <div className="home-showcase-orb home-showcase-orb--1" data-parallax-speed="0.35" aria-hidden="true" />
-            <div className="home-showcase-orb home-showcase-orb--2" data-parallax-speed="0.55" aria-hidden="true" />
-            <div className="home-showcase-controller" data-parallax-speed="0.15">
-              <img src="/assets/controller.png" alt="" loading="lazy" draggable="false" />
-            </div>
-            <div className="home-showcase-ring" data-parallax-speed="0.4" aria-hidden="true" />
-          </div>
-        </div>
-      </section>
+        </>
+      )}
+    </section>
+  );
+}
 
-      <section className="home-journey">
-        <div className="home-journey-header home-reveal">
-          <p className="home-eyebrow" data-i18n="homeJourneyEyebrow" />
-          <h2 className="home-section-title" data-i18n="homeJourneyTitle" />
-          <p className="home-section-sub" data-i18n="homeJourneySub" />
-        </div>
-        <div className="home-journey-steps">
-          {JOURNEY_STEPS.map((step, i) => (
-            <article key={step.num} className={`home-journey-step home-reveal home-reveal--delay-${i + 1}`}>
-              <div className="home-journey-step-visual">
-                <img src={step.image} alt="" loading="lazy" draggable="false" />
-                <span className="home-journey-step-num">{step.num}</span>
-              </div>
-              <div className="home-journey-step-copy">
-                <h3 data-i18n={step.titleKey} />
-                <p data-i18n={step.descKey} />
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+/* ---------- hero 3D showcase: cycles real shell colours from the catalog ---------- */
+function useShowcaseColors() {
+  const [layers, setLayers] = useState([]);
+  useEffect(() => {
+    const conn = navigator.connection;
+    if (conn && (conn.saveData || /2g/.test(conn.effectiveType || ''))) return undefined;
+    let alive = true;
+    const run = () => getCatalogOnce().then((cat) => {
+      if (!alive) return;
+      const shell = (cat.parts || []).find((p) => p.id === 'shell');
+      const picks = (shell?.options || [])
+        .filter((o) => o.active !== false && o.image && (o.quantity == null || Number(o.quantity) > 0) && !/trans/i.test(o.name || ''))
+        .slice(0, 6);
+      // load them one by one, only show once decoded so the swap never flashes
+      picks.forEach((o) => {
+        const img = new Image();
+        img.decoding = 'async';
+        const src = stageSrc(o.image);
+        img.src = src;
+        (img.decode ? img.decode() : Promise.resolve()).then(() => {
+          if (alive) setLayers((cur) => (cur.some((c) => c.id === o.id) ? cur : [...cur, { id: o.id, src, hex: o.hex, name: o.name }]));
+        }).catch(() => {});
+      });
+    }).catch(() => {});
+    const id = 'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 2500 }) : window.setTimeout(run, 1200);
+    return () => {
+      alive = false;
+      if ('cancelIdleCallback' in window) window.cancelIdleCallback(id); else window.clearTimeout(id);
+    };
+  }, []);
+  return layers;
+}
 
-      <section className="home-features">
-        <div className="home-features-grid">
-          {FEATURES.map((feat, i) => (
-            <article key={feat.titleKey} className={`home-feature-card home-reveal home-reveal--delay-${i + 1}`}>
-              <div className="home-feature-icon">
-                <FeatureIcon type={feat.icon} />
-              </div>
-              <h3 data-i18n={feat.titleKey} />
-              <p data-i18n={feat.descKey} />
-            </article>
-          ))}
-        </div>
-      </section>
+function HeroShowcase({ t }) {
+  const colors = useShowcaseColors();
+  const [k, setK] = useState(-1);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (colors.length < 2) return undefined;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return undefined;
+    const id = window.setInterval(() => setK((v) => (v + 1) % colors.length), 2600);
+    return () => window.clearInterval(id);
+  }, [colors.length]);
 
-      <section className="home-cta home-reveal">
-        <div className="home-cta-glow" aria-hidden="true" />
-        <h2 className="home-cta-title" data-i18n="homeCtaTitle" />
-        <p className="home-cta-sub" data-i18n="homeCtaSub" />
-        <button className="hero-btn primary" type="button" data-i18n="homeCtaBtn" onClick={goToConfigurator} />
-      </section>
-
-      <section className="section" id="instagramSection" style={{ display: 'none', borderTop: '1px solid rgba(255, 255, 255, 0.05)', paddingTop: '60px' }}>
-        <div className="section-header">
-          <div>
-            <div className="section-title" data-i18n="premadeTitle"></div>
-          </div>
-        </div>
-        <div className="instagram-grid">
-          {[
-            { imageUrl: "/assets/instagram/custom_ps5_controller_1_1768088488812.png", link: "https://www.instagram.com/fhonelstore/?hl=en" },
-            { imageUrl: "/assets/instagram/custom_ps5_controller_2_1768088503387.png", link: "https://www.instagram.com/fhonelstore/?hl=en" },
-            { imageUrl: "/assets/instagram/custom_ps5_controller_3_1768088517063.png", link: "https://www.instagram.com/fhonelstore/?hl=en" },
-            { imageUrl: "/assets/instagram/custom_ps5_controller_4_1768088529110.png", link: "https://www.instagram.com/fhonelstore/?hl=en" },
-            { imageUrl: "/assets/instagram/custom_ps5_controller_5_1768088542714.png", link: "https://www.instagram.com/fhonelstore/?hl=en" },
-            { imageUrl: "/assets/instagram/custom_ps5_controller_6_1768088557182.png", link: "https://www.instagram.com/fhonelstore/?hl=en" },
-            { imageUrl: "/assets/instagram/custom_ps5_controller_7_1768088570250.png", link: "https://www.instagram.com/fhonelstore/?hl=en" },
-            { imageUrl: "/assets/instagram/custom_ps5_controller_8_1768088585868.png", link: "https://www.instagram.com/fhonelstore/?hl=en" },
-            { imageUrl: "/assets/instagram/custom_ps5_controller_9_1768088602381.png", link: "https://www.instagram.com/fhonelstore/?hl=en" }
-          ].map((post, i) => (
-            <a
-              key={i}
-              href={post.link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="instagram-item"
-            >
-              <div className="instagram-overlay">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '30px', height: '30px' }}>
-                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-                </svg>
-              </div>
-              <img src={post.imageUrl} alt={`Instagram post ${i + 1}`} loading="lazy" />
-            </a>
-          ))}
-        </div>
-
-      </section>
-
-      <section className="section" id="contactSection">
-
-        <div className="section-header">
-          <div className="section-title" data-i18n="contactTitle"></div>
-        </div>
-
-        <div className="contact-grid">
-          <div className="contact-card">
-            <h3 data-i18n="contactCardTitle"></h3>
-            <p data-i18n="contactCardText"></p>
-
-            <form id="contactForm">
-              <div className="contact-form-group">
-                <label className="contact-label" htmlFor="name" data-i18n="contactLabelName"></label>
-                <input className="contact-input" id="name" name="name" required />
-              </div>
-              <div className="contact-form-group">
-                <label className="contact-label" htmlFor="email" data-i18n="contactLabelEmail"></label>
-                <input className="contact-input" id="email" name="email" type="email" required />
-              </div>
-              <div className="contact-form-group">
-                <label className="contact-label" htmlFor="message" data-i18n="contactLabelMessage"></label>
-                <textarea className="contact-textarea" id="message" name="message" required></textarea>
-              </div>
-              <button className="contact-submit" type="submit" data-i18n="contactSubmit"></button>
-            </form>
-          </div>
-
-          <div className="contact-meta" data-i18n-html="contactMeta"></div>
-        </div>
-      </section>
-
-      <footer className="footer">
-        <div className="footer-content">
-          <div className="footer-links">
-            <button onClick={() => navigate('/privacy')} className="nav-link" data-i18n="footerPrivacy"></button>
-            <button onClick={() => navigate('/terms')} className="nav-link" data-i18n="footerTerms"></button>
-            <button onClick={() => navigate('/returns')} className="nav-link" data-i18n="footerReturns"></button>
-          </div>
-
-          <div className="footer-copyright">
-            <span data-i18n="footerText"></span>
-            <span id="year"></span>
-          </div>
-
-          <div className="footer-socials">
-            <a href="https://www.instagram.com/fhonelstore/?hl=en" target="_blank" rel="noopener noreferrer" className="social-link" aria-label="Instagram">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="social-icon">
-                <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-              </svg>
-            </a>
-            <a href="mailto:Fhonelstore.2022@gmail.com" className="social-link" aria-label="Email">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="social-icon">
-                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-                <polyline points="22,6 12,13 2,6"></polyline>
-              </svg>
-            </a>
-            <a href="https://wa.me/97333699393" target="_blank" rel="noopener noreferrer" className="social-link" aria-label="WhatsApp">
-              <svg viewBox="0 0 24 24" fill="currentColor" className="social-icon">
-                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.414 0 .018 5.396.015 12.035c0 2.123.554 4.197 1.607 6.04L0 24l6.117-1.605a11.81 11.81 0 005.925 1.585h.005c6.635 0 12.031-5.397 12.034-12.037a11.83 11.83 0 00-3.522-8.435z" />
-              </svg>
-            </a>
-          </div>
-        </div>
-      </footer>
-
+  const front = (
+    <>
+      <img src={FRONT} alt="" draggable="false" fetchpriority="high" />
+      {colors.map((c, n) => (
+        <img key={c.id} src={c.src} alt="" draggable="false" className={`hh-layer${n === k ? ' is-on' : ''}`} />
+      ))}
+    </>
+  );
+  return (
+    <div className="hh-stage">
+      <Controller3D ref={ref} className="hh-c3d" front={front} back={<img src={BACK} alt="" draggable="false" loading="lazy" />} silhouette={FRONT} ariaLabel="PS5 controller" />
+      <div className="hh-swatches" aria-hidden="true">
+        {colors.map((c, n) => (
+          <span key={c.id} className={n === k ? 'is-on' : ''} style={{ background: c.hex && /^#/.test(c.hex) && c.hex.toLowerCase() !== '#ffffff' ? c.hex : undefined }} />
+        ))}
+      </div>
+      <p className="hh-tilt">{t('ccHeroTilt')}</p>
     </div>
   );
 }
 
-export default HomePage;
+/* ---------- ready controllers ---------- */
+function productPrice(p) {
+  const original = Number(p.price) || 0;
+  const d = getActiveDiscount(p);
+  const price = d ? applyDiscount(original, d) : original;
+  return { price, original, onSale: price < original };
+}
+
+function ReadySection({ t, lang, money }) {
+  const [items, setItems] = useState(null);
+  const [added, setAdded] = useState('');
+  useEffect(() => {
+    let alive = true;
+    fetchArtistCatalog().then((d) => alive && setItems(Array.isArray(d) ? d : (Array.isArray(d?.products) ? d.products : []))).catch(() => alive && setItems([]));
+    return () => { alive = false; };
+  }, []);
+
+  const add = (p) => {
+    const { price } = productPrice(p);
+    addShopDesignToCart({ ...p, price }, { lang });
+    setAdded(p.id);
+    window.setTimeout(() => setAdded(''), 1800);
+  };
+
+  return (
+    <section className="cc-section hr" id="ready">
+      <div className="cc-container">
+        <div className="cc-section-head cc-reveal">
+          <div>
+            <p className="cc-kicker">{t('ccReadyKicker')}</p>
+            <h2 className="cc-h2">{t('ccReadyTitle')}</h2>
+            <p className="cc-lead">{t('ccReadySub')}</p>
+          </div>
+          <Link to="/artists" className="cc-btn cc-btn--ghost">{t('ccReadyAll')} <Icon name="arrow" /></Link>
+        </div>
+
+        {items === null ? (
+          <div className="hr-grid">{[0, 1, 2].map((n) => <div key={n} className="hr-card hr-card--skel" />)}</div>
+        ) : items.length === 0 ? (
+          <p className="cc-lead">{t('ccReadyEmpty')}</p>
+        ) : (
+          <div className="hr-grid">
+            {items.slice(0, 6).map((p, n) => {
+              const name = lang === 'ar' ? (p.nameAr || p.nameEn) : (p.nameEn || p.nameAr);
+              const artist = lang === 'ar' ? (p.artistAr || p.artistEn) : (p.artistEn || p.artistAr);
+              const soldOut = p.quantity != null && Number(p.quantity) <= 0;
+              const pr = productPrice(p);
+              return (
+                <article key={p.id} className="hr-card cc-reveal" data-delay={String(n % 3)}>
+                  <Link to={`/artists/${encodeURIComponent(p.id)}`} className="hr-media" aria-label={name}>
+                    <img src={p.image} alt={name} loading="lazy" decoding="async" />
+                    {p.category === '1-of-1' && <span className="hr-badge">{t('ccReadyOneOfOne')}</span>}
+                    {pr.onSale && <span className="hr-badge hr-badge--sale">−{Math.round((1 - pr.price / pr.original) * 100)}%</span>}
+                  </Link>
+                  <div className="hr-body">
+                    <div>
+                      <h3>{name}</h3>
+                      {artist && <p className="hr-artist">{artist}</p>}
+                    </div>
+                    <div className="hr-row">
+                      <p className="hr-price">
+                        {pr.onSale && <s>{money(pr.original)}</s>}
+                        <span>{money(pr.price)}</span>
+                      </p>
+                      <button type="button" className="cc-btn cc-btn--blue cc-btn--sm" disabled={soldOut} onClick={() => add(p)}>
+                        {soldOut ? t('ccReadySoldOut') : added === p.id ? t('ccReadyAdded') : (<><Icon name="cart" /> {t('ccReadyAdd')}</>)}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- customer reviews (managed in the admin); the features block shows while there are none ---------- */
+function Stars({ n, label }) {
+  return (
+    <span className="hv-stars" role="img" aria-label={label}>
+      {[1, 2, 3, 4, 5].map((k) => (
+        <svg key={k} viewBox="0 0 24 24" className={k <= n ? 'is-on' : ''} aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9L12 3.5Z" /></svg>
+      ))}
+    </span>
+  );
+}
+
+function ReviewsSection({ t, fallback }) {
+  const [items, setItems] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetchHomeReviews().then((d) => alive && setItems(Array.isArray(d?.items) ? d.items : [])).catch(() => alive && setItems([]));
+    return () => { alive = false; };
+  }, []);
+  if (!items) return null;
+  if (!items.length) return fallback;
+  return (
+    <section className="cc-section hv" id="reviews">
+      <div className="cc-container">
+        <p className="cc-kicker">{t('ccReviewsKicker')}</p>
+        <h2 className="cc-h2">{t('ccReviewsTitle')}</h2>
+        <ul className="hv-list">
+          {items.map((r) => (
+            <li key={r.id} className="cc-card hv-card">
+              <Stars n={r.rating} label={t('ccReviewsRating', { n: r.rating })} />
+              <p className="hv-text" dir="auto">{r.text}</p>
+              <p className="hv-by"><strong dir="auto">{r.name}</strong>{r.city && <span dir="auto">{r.city}</span>}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- page ---------- */
+export default function HomePage() {
+  const { t, lang } = useLang();
+  const { formatFromBhd } = useCurrency();
+  const shop = useShopSettings();
+  const root = useRef(null);
+  const money = (v) => formatFromBhd(v);
+  useReveal(root, [lang]);
+
+  const faqs = [1, 2, 3, 4, 5].map((n) => ({
+    q: t(`ccFaq${n}Q`),
+    a: t(`ccFaq${n}A`, { price: money(shop.basePrice), threshold: money(shop.freeShippingThreshold) }),
+  }));
+
+  useSeo({
+    title: lang === 'ar' ? 'أذرع PS5 مخصصة في البحرين' : 'Custom PS5 Controllers in Bahrain',
+    description: lang === 'ar'
+      ? `صمّم ذراع PS5 الخاصة فيك بمعاينة ثلاثية الأبعاد: هياكل وأزرار وأنالوج TMR بضمان سنة. يبدأ من ${shop.basePrice} د.ب وشحن مجاني فوق ${shop.freeShippingThreshold} د.ب.`
+      : `Design your own PS5 controller with a live 3D preview: shells, buttons and TMR sticks with a 1-year warranty. From ${shop.basePrice} BHD, free shipping over ${shop.freeShippingThreshold} BHD.`,
+    path: '/',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: [1, 2, 3, 4, 5].map((n) => ({
+        '@type': 'Question',
+        name: t(`ccFaq${n}Q`),
+        acceptedAnswer: { '@type': 'Answer', text: t(`ccFaq${n}A`, { price: `${shop.basePrice} BHD`, threshold: `${shop.freeShippingThreshold} BHD` }) },
+      })),
+      url: `${SITE_URL}/`,
+    },
+  }, [lang, shop.basePrice, shop.freeShippingThreshold]);
+
+  const trust = [
+    { icon: 'shield', text: t('ccTrustWarranty') },
+    { icon: 'truck', text: t('ccTrustShipping', { threshold: money(shop.freeShippingThreshold) }) },
+    { icon: 'lock', text: t('ccTrustSecure') },
+    { icon: 'hand', text: t('ccTrustHandmade') },
+  ];
+  const steps = [1, 2, 3, 4].map((n) => ({ n, title: t(`ccStep${n}T`), desc: t(`ccStep${n}D`) }));
+  const why = [
+    { icon: 'magnet', title: t('ccWhy1T'), desc: t('ccWhy1D') },
+    { icon: 'eye', title: t('ccWhy2T'), desc: t('ccWhy2D') },
+    { icon: 'layers', title: t('ccWhy3T'), desc: t('ccWhy3D') },
+    { icon: 'globe', title: t('ccWhy4T'), desc: t('ccWhy4D') },
+  ];
+
+  return (
+    <div className="home" ref={root}>
+      <h1 className="cc-visually-hidden">{t('ccHeroTitleA')} {t('ccHeroTitleB')}</h1>
+      <BannerSlider t={t} lang={lang} money={money} threshold={shop.freeShippingThreshold} />
+
+      {/* craft: the mockup's "Craft your own custom PS5 controller" block, with a live 3D controller */}
+      <section className="hh">
+        <div className="cc-container hh-grid">
+          <div className="hh-copy cc-reveal">
+            <p className="cc-kicker">{t('ccHeroKicker')}</p>
+            <h2 className="hh-title">{t('ccHeroTitleA')} <span className="cc-grad-text">{t('ccHeroTitleB')}</span></h2>
+            <p className="cc-lead hh-lead">{t('ccHeroSub')}</p>
+            <div className="hh-actions">
+              <Link to="/configurator" className="cc-btn cc-btn--duo hh-cta"><CtaLabel>{t('ccHeroCta')}</CtaLabel></Link>
+              <a href="#ready" className="cc-btn cc-btn--ghost">{t('ccHeroCtaAlt')}</a>
+            </div>
+            <p className="hh-from">{t('ccHeroFrom')} <strong>{money(shop.basePrice)}</strong></p>
+          </div>
+          <div className="cc-reveal" data-delay="1">
+            <HeroShowcase t={t} />
+          </div>
+        </div>
+
+        <ul className="cc-container hh-trust">
+          {trust.map((x) => (
+            <li key={x.icon}><Icon name={x.icon} /><span>{x.text}</span></li>
+          ))}
+        </ul>
+      </section>
+
+      <ReadySection t={t} lang={lang} money={money} />
+
+      <section className="cc-section hs">
+        <div className="cc-container">
+          <div className="cc-reveal hs-head">
+            <p className="cc-kicker">{t('ccStepsKicker')}</p>
+            <h2 className="cc-h2">{t('ccStepsTitle')}</h2>
+          </div>
+          <ol className="hs-list">
+            {steps.map((s) => (
+              <li key={s.n} className="cc-reveal" data-delay={String(s.n - 1)}>
+                <span className="hs-num">0{s.n}</span>
+                <h3>{s.title}</h3>
+                <p>{s.desc}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <ReviewsSection
+        t={t}
+        fallback={(
+          <section className="cc-section hw">
+            <div className="cc-container hw-grid">
+              <div>
+                <p className="cc-kicker">{t('ccWhyKicker')}</p>
+                <h2 className="cc-h2">{t('ccWhyTitle')}</h2>
+              </div>
+              <div className="hw-cards">
+                {why.map((w, n) => (
+                  <div key={w.icon} className="cc-card hw-card">
+                    <span className="hw-icon"><Icon name={w.icon} /></span>
+                    <h3>{w.title}</h3>
+                    <p>{w.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+      />
+
+      <section className="cc-section hf" id="faq">
+        <div className="cc-container hf-grid">
+          <div className="cc-reveal">
+            <p className="cc-kicker">{t('ccFaqKicker')}</p>
+            <h2 className="cc-h2">{t('ccFaqTitle')}</h2>
+          </div>
+          <div className="hf-list">
+            {faqs.map((f, n) => (
+              <details key={n} className="hf-item cc-reveal" open={n === 0}>
+                <summary>{f.q}<span aria-hidden="true"><Icon name="plus" /></span></summary>
+                <p>{f.a}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="hc">
+        <div className="cc-container hc-box cc-reveal">
+          <div>
+            <h2 className="cc-h2">{t('ccCtaTitle')}</h2>
+            <p className="cc-lead">{t('ccCtaSub')}</p>
+          </div>
+          <Link to="/configurator" className="cc-btn cc-btn--duo"><CtaLabel>{t('ccHeroCta')}</CtaLabel></Link>
+        </div>
+      </section>
+    </div>
+  );
+}

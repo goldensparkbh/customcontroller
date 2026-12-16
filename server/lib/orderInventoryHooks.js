@@ -16,12 +16,26 @@ function orderParamsFromPath(path) {
   return { params: { orderId: id } };
 }
 
-async function maybeRunOrderUpdate(handlersMod, prevData, mergedData, docPath) {
+async function maybeRunOrderUpdate(handlersMod, prevData, mergedData, docPath, options = {}) {
   if (!docPath.startsWith("orders/")) return;
   await handlersMod.runOrderUpdateInventorySideEffects(
     changeShim(prevData || null, mergedData || {}),
     orderParamsFromPath(docPath)
   );
+
+  /*
+   * Shipment tracking email: fire-and-forget so a slow or failing SMTP server never
+   * blocks or fails the admin save. The result is written to the order (`trackingEmail`).
+   */
+  if (prevData && typeof handlersMod.runOrderTrackingEmailSideEffects === "function") {
+    Promise.resolve()
+      .then(() => handlersMod.runOrderTrackingEmailSideEffects(
+        changeShim(prevData, mergedData || {}),
+        orderParamsFromPath(docPath),
+        { req: options.req || null }
+      ))
+      .catch((err) => console.error("[orderHooks] tracking email", err));
+  }
 }
 
 async function maybeRunOrderDelete(handlersMod, prevSnapshotData, docPath) {

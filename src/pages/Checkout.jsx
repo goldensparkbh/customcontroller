@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import { i18n } from '../i18n.js';
+import { useLang } from '../context/LangContext.jsx';
+import { useShopSettings } from '../lib/shopSettings.js';
+import { computeShippingBhd, SHIPPING_RATES_BHD } from '../lib/pricing.js';
+import { useSeo } from '../lib/seo.js';
+import { cartItemName } from '../utils/cartItemName.js';
+import '../styles/cc-shop.css';
 import { LoadingInline } from '../components/LoadingState.jsx';
 import ItemCustomizationSummary from '../components/ItemCustomizationSummary.jsx';
 import { useCurrency } from '../context/CurrencyContext.jsx';
@@ -7,29 +14,28 @@ import { useCheckoutCountry } from '../context/CheckoutCountryContext.jsx';
 import CheckoutCountrySelect from '../components/CheckoutCountrySelect.jsx';
 
 const PreviewStack = ({ layers, fallbackSrc }) => (
-  <div className="checkout-preview-stack" style={{ position: 'relative', width: '100px', height: '65px', background: '#111', borderRadius: '4px', overflow: 'hidden', marginBottom: '0.5rem', border: '1px solid rgba(255,255,255,0.1)' }}>
+  <div className="cs-thumb">
     {Array.isArray(layers) && layers.length > 0 ? (
       layers.map((layer, idx) => (
         <img
           key={`${layer.src || 'layer'}-${idx}`}
           src={layer.src}
-          alt={idx === 0 ? "Preview" : ''}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            opacity: layer.opacity == null ? 1 : layer.opacity,
-            zIndex: layer.zIndex == null ? idx : layer.zIndex,
-            pointerEvents: 'none'
-          }}
+          alt=""
+          loading="lazy"
+          style={{ opacity: layer.opacity == null ? 1 : layer.opacity, zIndex: layer.zIndex == null ? idx : layer.zIndex }}
         />
       ))
     ) : (
-      <img src={fallbackSrc || "/assets/controller.png"} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+      <img src={fallbackSrc || "/assets/controller.webp"} alt="" loading="lazy" />
     )}
   </div>
+);
+
+const Field = ({ label, required, children, className = '' }) => (
+  <label className={`cs-field ${className}`}>
+    <span>{String(label || '').replace(/\s*\*\s*$/, '')}{required ? ' *' : ''}</span>
+    {children}
+  </label>
 );
 
 async function parseJsonSafe(response) {
@@ -87,8 +93,12 @@ const CheckoutPage = () => {
   const formRef = useRef(null);
   const { formatFromBhd, chargeNote } = useCurrency();
   const { country, phonePrefix: countryPhonePrefix, setCountry } = useCheckoutCountry();
-  const [lang, setLang] = useState(() => localStorage.getItem('ez_lang') || 'ar');
-  const [cartItems, setCartItems] = useState([]);
+  const { lang } = useLang();
+  const shop = useShopSettings();
+  const [formError, setFormError] = useState('');
+  const [cartItems, setCartItems] = useState(() => {
+    try { const v = JSON.parse(localStorage.getItem('ezCart') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  });
   const [abandonSessionId] = useState(() => getOrCreateAbandonSessionId());
   const [discountInput, setDiscountInput] = useState('');
   const [appliedDiscount, setAppliedDiscount] = useState(null);
@@ -118,23 +128,9 @@ const CheckoutPage = () => {
   const [loadingAction, setLoadingAction] = useState('');
 
   useEffect(() => {
-    const onLang = () => setLang(localStorage.getItem('ez_lang') || 'ar');
-    window.addEventListener('ez-lang-change', onLang);
-    return () => window.removeEventListener('ez-lang-change', onLang);
-  }, []);
-
-  useEffect(() => {
     document.body.classList.add('checkout-page-active');
-    document.documentElement.style.overflowY = 'auto';
-    document.body.style.overflowY = 'auto';
-    try {
-      const raw = localStorage.getItem("ezCart");
-      if (raw) setCartItems(JSON.parse(raw));
-    } catch (e) { }
     return () => {
       document.body.classList.remove('checkout-page-active');
-      document.documentElement.style.overflowY = '';
-      document.body.style.overflowY = '';
     };
   }, []);
 
@@ -145,7 +141,12 @@ const CheckoutPage = () => {
     }));
   }, [country, countryPhonePrefix]);
 
-  const t = (key) => (i18n[lang] && i18n[lang][key]) ? i18n[lang][key] : key;
+  const t = (key, vars) => {
+    let v = (i18n[lang] && i18n[lang][key]) ? i18n[lang][key] : key;
+    if (vars) Object.entries(vars).forEach(([k, val]) => { v = v.split(`{${k}}`).join(String(val)); });
+    return v;
+  };
+  useSeo({ title: lang === 'ar' ? 'إتمام الطلب' : 'Checkout', path: '/checkout', noindex: true }, [lang]);
 
   // Calculation Logic
   const isLocalCheckout = cartItems.some((item) => item && item.localCheckout);
@@ -156,13 +157,18 @@ const CheckoutPage = () => {
   const isSaudi = country === 'SA';
   const requiresAddress = isBahrain ? formData.shippingType === 'delivery' : true;
 
-  let shippingCost = 0;
-  if (isBahrain) {
-    shippingCost = formData.shippingType === 'pickup' ? 0 : 2.00;
-  } else {
-    const pairs = Math.ceil(itemsCount / 2);
-    shippingCost = pairs * 5.00;
-  }
+  /* same rules as the server (src/lib/pricing.js ⇄ server/lib/pricing.cjs), including free shipping */
+  const freeThreshold = Number(shop.freeShippingThreshold) || 0;
+  const shippingCost = computeShippingBhd({
+    country,
+    shippingMethod: isBahrain ? formData.shippingType : 'international',
+    itemsCount,
+    subtotal,
+    threshold: freeThreshold,
+    localCheckout: isLocalCheckout,
+  });
+  const freeShipping = freeThreshold > 0 && subtotal >= freeThreshold;
+  const freeLeft = Math.max(0, freeThreshold - subtotal);
 
   const discountAmount = appliedDiscount && Number(appliedDiscount.amount) > 0 ? Number(appliedDiscount.amount) : 0;
   const totalDue = Math.max(0, subtotal + shippingCost - discountAmount);
@@ -187,8 +193,8 @@ const CheckoutPage = () => {
   }, [isLocalCheckout, setCountry]);
 
   const shippingOptions = useMemo(() => {
-    const deliveryFee = formatFromBhd(2);
-    const intlPerPair = formatFromBhd(5);
+    const deliveryFee = freeShipping ? (lang === 'ar' ? 'مجاني' : 'Free') : formatFromBhd(SHIPPING_RATES_BHD.bahrainDelivery);
+    const intlPerPair = formatFromBhd(SHIPPING_RATES_BHD.internationalPerPair);
     if (isBahrain) {
       return [
         {
@@ -210,7 +216,7 @@ const CheckoutPage = () => {
             : `International shipping (${intlPerPair} per pair)`
       }
     ];
-  }, [formatFromBhd, isBahrain, lang, t]);
+  }, [formatFromBhd, isBahrain, lang, t, freeShipping]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -273,7 +279,7 @@ const CheckoutPage = () => {
       const msg = (lang === 'ar')
         ? `عذرًا ، لا يمكن إكمال الطلب. هناك كمية محدودة متاحة للمواد التالية:\n- ${limitedItems.join('\n- ')}`
         : `Sorry, cannot complete the order. The following items have limited availability and exceed stock limits:\n- ${limitedItems.join('\n- ')}`;
-      alert(msg);
+      setFormError(msg);
       throw new Error("stock_limit_reached");
     }
 
@@ -350,17 +356,18 @@ const CheckoutPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError('');
     if (!formRef.current?.reportValidity()) return;
-    if (cartItems.length === 0) return alert(t('alertNoItems') || 'Cart is empty');
+    if (cartItems.length === 0) { setFormError(t('alertNoItems') || 'Cart is empty'); return; }
 
     const tapPk = getTapPublicKey();
     if (!isLocalCheckout && !tapPk) {
-      alert(t('tapPublicKeyMissing'));
+      setFormError(t('tapPublicKeyMissing'));
       return;
     }
 
     if (isLocalCheckout && !String(formData.staffCode || '').trim()) {
-      alert(t('staffCodeRequired'));
+      setFormError(t('staffCodeRequired'));
       return;
     }
 
@@ -412,7 +419,8 @@ const CheckoutPage = () => {
       const response = await fetch('/api/tap', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildTapChargeBody(orderData, window.location.origin))
+        /* `order` lets the server re-price the cart before charging (see docs/backend-changes.md) */
+        body: JSON.stringify({ ...buildTapChargeBody(orderData, window.location.origin), order: orderData })
       });
       const result = await parseJsonSafe(response);
 
@@ -434,73 +442,63 @@ const CheckoutPage = () => {
     } catch (err) {
       console.error(err);
       if (err.message !== 'stock_limit_reached') {
-        alert(`${t('paymentStartFailed') || 'Failed to start payment'}${err.message ? `: ${err.message}` : ''}`);
+        setFormError(`${t('paymentStartFailed') || 'Failed to start payment'}${err.message ? `: ${err.message}` : ''}`);
       }
       setLoadingAction('');
     }
   };
 
+  // nothing to pay for: send the visitor back to the cart (no 2 BD shipping-only order)
+  if (!cartItems.length && !loadingAction) return <Navigate to="/cart" replace />;
+
   return (
-    <div className="checkout-page checkout-shell" style={{ background: '#0b0b0f', minHeight: '100vh', color: '#fff', paddingBottom: '2rem' }}>
+    <div className="cs-page cc-container">
+      <header className="cs-head">
+        <p className="cc-kicker">{lang === 'ar' ? 'الدفع الآمن' : 'Secure checkout'}</p>
+        <h1 className="cc-h2">{t('formTitle') || 'Customer & Payment Details'}</h1>
+      </header>
 
-      {/* Removed Top Nav */}
-
-      <div className="checkout-layout" style={{ display: 'flex', flexWrap: 'wrap-reverse', gap: '2rem', padding: '2rem', maxWidth: '1200px', margin: '0 auto' }}>
-
-        {/* Left: Form */}
-        <div className="checkout-form-panel" style={{ flex: '2 1 600px', background: '#1c1f28', padding: '2rem', borderRadius: '8px' }}>
-          <form className="checkout-form-stack" ref={formRef} onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {!isLocalCheckout && (
-            <div>
-              <label>{t('countryLabel') || 'Country *'}</label>
+      <div className="cs-layout">
+        <form className="cs-card cs-form" ref={formRef} onSubmit={handleSubmit} noValidate={false}>
+          {!isLocalCheckout && (
+            <div className="cs-field">
+              <span>{String(t('countryLabel') || 'Country').replace(/\s*\*\s*$/, '')} *</span>
               <CheckoutCountrySelect variant="form" />
             </div>
-            )}
+          )}
 
-            {isBahrain && (
-              <div className="checkout-shipping-box" style={{ background: '#222', padding: '1rem', borderRadius: '4px' }}>
-                <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 'bold' }}>{t('shippingMethodLabel') || 'Shipping Method'}</label>
-                <div className="checkout-shipping-toggle" role="radiogroup" aria-label={t('shippingMethodLabel') || 'Shipping Method'}>
-                  {shippingOptions.map((option) => {
-                    const isActive = formData.shippingType === option.value;
-                    return (
-                      <label key={option.value} className={`checkout-shipping-option${isActive ? ' active' : ''}`}>
-                        <input
-                          className="checkout-shipping-input"
-                          type="radio"
-                          name="shippingType"
-                          value={option.value}
-                          checked={isActive}
-                          onChange={handleChange}
-                        />
-                        <span>{option.label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
+          {isBahrain && (
+            <fieldset className="cs-ship">
+              <legend>{t('shippingMethodLabel') || 'Shipping Method'}</legend>
+              <div className="cs-ship__opts" role="radiogroup">
+                {shippingOptions.map((option) => {
+                  const isActive = formData.shippingType === option.value;
+                  return (
+                    <label key={option.value} className={`cs-ship__opt${isActive ? ' is-on' : ''}`}>
+                      <input type="radio" name="shippingType" value={option.value} checked={isActive} onChange={handleChange} />
+                      <span>{option.label}</span>
+                    </label>
+                  );
+                })}
               </div>
-            )}
+            </fieldset>
+          )}
 
-            <h2 style={{ margin: '0 0 1.5rem 0' }}>{t('formTitle') || 'Customer & Payment Details'}</h2>
+          <div className="cs-grid2">
+            <Field label={t('firstNameLabel') || 'First Name'} required>
+              <input name="firstName" value={formData.firstName} onChange={handleChange} required autoComplete="given-name" />
+            </Field>
+            <Field label={t('lastNameLabel') || 'Last Name'} required>
+              <input name="lastName" value={formData.lastName} onChange={handleChange} required autoComplete="family-name" />
+            </Field>
+          </div>
 
-            <div className="checkout-row checkout-row-split" style={{ display: 'flex', gap: '1rem' }}>
-              <div style={{ flex: 1 }}>
-                <label>{t('firstNameLabel') || 'First Name'} *</label>
-                <input name="firstName" value={formData.firstName} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <label>{t('lastNameLabel') || 'Last Name'} *</label>
-                <input name="lastName" value={formData.lastName} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-              </div>
-            </div>
-
-            <div className="checkout-row checkout-row-split" style={{ display: 'flex', gap: '1rem' }}>
-              <div className="checkout-phone-code" style={{ flex: '0 0 120px' }}>
-                <label>{t('phonePrefixLabel') || 'Code'} *</label>
-                {isLocalCheckout ? (
-                  <input name="phonePrefix" value="973" readOnly style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-                ) : (
-                <select name="phonePrefix" value={formData.phonePrefix} onChange={handleChange} style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }}>
+          <div className="cs-phone">
+            <Field label={t('phonePrefixLabel') || 'Code'} required>
+              {isLocalCheckout ? (
+                <input name="phonePrefix" value="973" readOnly />
+              ) : (
+                <select name="phonePrefix" value={formData.phonePrefix} onChange={handleChange}>
                   <option value="973">+973 (BH)</option>
                   <option value="966">+966 (SA)</option>
                   <option value="971">+971 (AE)</option>
@@ -510,198 +508,151 @@ const CheckoutPage = () => {
                   <option value="20">+20 (EG)</option>
                   <option value="962">+962 (JO)</option>
                 </select>
-                )}
-              </div>
-              <div style={{ flex: 1 }}>
-                <label>{t('phoneLabel') || 'Phone'} *</label>
-                <input name="phone" value={formData.phone} onChange={handleChange} required type="text" inputMode="numeric" autoComplete="tel-national" style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-              </div>
-            </div>
+              )}
+            </Field>
+            <Field label={t('phoneLabel') || 'Phone'} required>
+              <input name="phone" value={formData.phone} onChange={handleChange} required type="tel" inputMode="numeric" autoComplete="tel-national" dir="ltr" />
+            </Field>
+          </div>
 
-            <div>
-              <label>{t('emailOptionalLabel') || t('emailLabel') || 'Email'}{isLocalCheckout ? '' : ' *'}</label>
-              <input name="email" value={formData.email} onChange={handleChange} type="email" required={!isLocalCheckout} autoComplete="email" style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-            </div>
+          <Field label={t('emailOptionalLabel') || t('emailLabel') || 'Email'} required={!isLocalCheckout}>
+            <input name="email" value={formData.email} onChange={handleChange} type="email" required={!isLocalCheckout} autoComplete="email" dir="ltr" />
+          </Field>
 
-            {requiresAddress && (
-              <div className="checkout-address-box" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', background: '#222', padding: '1rem', borderRadius: '4px' }}>
-                {isSaudi && (
-                  <div>
-                    <label>{t('saudiUnifiedAddressLabel') || 'الرجاء وضع العنوان الموحد'} *</label>
-                    <input name="saudiUnifiedAddress" value={formData.saudiUnifiedAddress} onChange={handleChange} required={isSaudi} style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-                  </div>
-                )}
-
-                <div className="checkout-row checkout-row-split" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: '220px' }}>
-                    <label>{t('cityLabel') || 'City'} *</label>
-                    <input name="city" value={formData.city} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-                  </div>
-                  {!isLocalCheckout && (
-                  <div style={{ flex: 1, minWidth: '220px' }}>
-                    <label>{t('stateLabel') || 'State'} *</label>
-                    <input name="state" value={formData.state} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-                  </div>
-                  )}
-                </div>
-
+          {requiresAddress && (
+            <div className="cs-address">
+              {isSaudi && (
+                <Field label={t('saudiUnifiedAddressLabel') || 'الرجاء وضع العنوان الموحد'} required>
+                  <input name="saudiUnifiedAddress" value={formData.saudiUnifiedAddress} onChange={handleChange} required={isSaudi} />
+                </Field>
+              )}
+              <div className="cs-grid2">
+                <Field label={t('cityLabel') || 'City'} required>
+                  <input name="city" value={formData.city} onChange={handleChange} required autoComplete="address-level2" />
+                </Field>
                 {!isLocalCheckout && (
-                <div>
-                  <label>{t('addressLabel') || 'Address'} *</label>
-                  <input name="address" value={formData.address} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-                </div>
+                  <Field label={t('stateLabel') || 'State'} required>
+                    <input name="state" value={formData.state} onChange={handleChange} required autoComplete="address-level1" />
+                  </Field>
                 )}
-
-                <div className="checkout-row checkout-row-split" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: '220px' }}>
-                    <label>{t('blockNumberLabel') || 'Block Number'} *</label>
-                    <input name="blockNumber" value={formData.blockNumber} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-                  </div>
-                  <div style={{ flex: 1, minWidth: '220px' }}>
-                    <label>{t('roadNumberLabel') || 'Road Number'} *</label>
-                    <input name="roadNumber" value={formData.roadNumber} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-                  </div>
-                </div>
-
-                <div className="checkout-row checkout-row-split" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: '220px' }}>
-                    <label>{t('houseBuildingNumberLabel') || 'House/Building Number'} *</label>
-                    <input name="houseBuildingNumber" value={formData.houseBuildingNumber} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-                  </div>
-                  <div style={{ flex: 1, minWidth: '220px' }}>
-                    <label>{t('flatLabel') || 'Flat'}</label>
-                    <input name="flat" value={formData.flat} onChange={handleChange} style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }} />
-                  </div>
-                </div>
               </div>
-            )}
-
-            {isLocalCheckout && (
-              <div>
-                <label>{t('staffCodeLabel')} *</label>
-                <input
-                  name="staffCode"
-                  value={formData.staffCode}
-                  onChange={handleChange}
-                  type="password"
-                  required
-                  autoComplete="off"
-                  style={{ width: '100%', padding: '0.5rem', marginTop: '0.5rem' }}
-                />
+              {!isLocalCheckout && (
+                <Field label={t('addressLabel') || 'Address'} required>
+                  <input name="address" value={formData.address} onChange={handleChange} required autoComplete="street-address" />
+                </Field>
+              )}
+              <div className="cs-grid2">
+                <Field label={t('blockNumberLabel') || 'Block Number'} required>
+                  <input name="blockNumber" value={formData.blockNumber} onChange={handleChange} required inputMode="numeric" />
+                </Field>
+                <Field label={t('roadNumberLabel') || 'Road Number'} required>
+                  <input name="roadNumber" value={formData.roadNumber} onChange={handleChange} required inputMode="numeric" />
+                </Field>
               </div>
-            )}
-
-            <div style={{ marginTop: '1rem', display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
-              <input type="checkbox" name="agree" checked={formData.agree} onChange={handleChange} required id="agreeCb" style={{ marginTop: '0.2rem' }} />
-              <label htmlFor="agreeCb" style={{ fontSize: '0.9rem', color: '#ccc' }}>
-                {t('termsText') || 'I agree that all customization data is correct, and I accept the terms and conditions.'}
-              </label>
+              <div className="cs-grid2">
+                <Field label={t('houseBuildingNumberLabel') || 'House/Building Number'} required>
+                  <input name="houseBuildingNumber" value={formData.houseBuildingNumber} onChange={handleChange} required />
+                </Field>
+                <Field label={t('flatLabel') || 'Flat'}>
+                  <input name="flat" value={formData.flat} onChange={handleChange} />
+                </Field>
+              </div>
             </div>
+          )}
 
-            <button type="submit" className="primary-action-btn" disabled={isLoading} style={{ padding: '1rem', fontWeight: 'bold', fontSize: '1.2rem', border: 'none', borderRadius: '8px', cursor: isLoading ? 'not-allowed' : 'pointer', marginTop: '1rem' }}>
-              {loadingAction === 'payment'
-                ? <LoadingInline label={t('paymentProcessing') || 'Processing...'} />
-                : (isLocalCheckout ? (t('payInStoreBtn') || 'Pay in shop') : (t('placeOrderBtn') || 'Place Order'))}
-            </button>
-          </form>
-        </div>
+          {isLocalCheckout && (
+            <Field label={t('staffCodeLabel')} required>
+              <input name="staffCode" value={formData.staffCode} onChange={handleChange} type="password" required autoComplete="off" />
+            </Field>
+          )}
 
-        {/* Right: Order Summary */}
-        <div className="checkout-summary-column" style={{ flex: '1 1 300px' }}>
-          <div className="checkout-summary-card" style={{ background: '#1c1f28', padding: '1.5rem', borderRadius: '8px', position: 'sticky', top: '2rem' }}>
-            <h3 style={{ margin: '0 0 1.5rem 0' }}>{t('summaryTitle') || 'Order Summary'}</h3>
+          <label className="cs-agree" htmlFor="agreeCb">
+            <input type="checkbox" name="agree" checked={formData.agree} onChange={handleChange} required id="agreeCb" />
+            <span>
+              {t('ccTermsAgreePrefix')}{' '}
+              <Link to="/terms" target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>{t('ccTermsAgreeLink')}</Link>
+              {t('ccTermsAgreeSuffix') && t('ccTermsAgreeSuffix') !== 'ccTermsAgreeSuffix' ? ` ${t('ccTermsAgreeSuffix')}` : ''}
+            </span>
+          </label>
 
-            {cartItems.length === 0 ? (
-              <p style={{ color: '#aaa' }}>{t('summaryEmpty') || 'Cart is empty.'}</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
-                {cartItems.map((item, idx) => (
-                  <div key={idx} className="checkout-summary-item" style={{ paddingBottom: '1rem', borderBottom: '1px solid #333' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                      <PreviewStack layers={item.previewFrontLayers} fallbackSrc={item.previewFront || "/assets/controller.png"} />
-                      {(item.previewBackLayers?.length > 0 || item.previewBack) && (
-                        <PreviewStack layers={item.previewBackLayers} fallbackSrc={item.previewBack || "/assets/controller_back5.png"} />
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
-                      <span>{item.name} x {item.quantity || 1}</span>
+          {formError && <p className="cs-error" role="alert">{formError}</p>}
+
+          <button type="submit" className="cc-btn cc-btn--primary cs-submit" disabled={isLoading}>
+            {loadingAction === 'payment'
+              ? <LoadingInline label={t('paymentProcessing') || 'Processing...'} />
+              : (isLocalCheckout ? (t('payInStoreBtn') || 'Pay in shop') : (t('placeOrderBtn') || 'Place Order'))}
+          </button>
+          {!isLocalCheckout && (
+            <p className="cs-secure">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg>
+              {lang === 'ar' ? 'الدفع يتم عبر بوابة Tap الآمنة. ما نحتفظ ببيانات بطاقتك.' : 'Payment is processed by Tap’s secure gateway. We never store your card details.'}
+            </p>
+          )}
+        </form>
+
+        <aside className="cs-card cs-summary">
+          <h2>{t('summaryTitle') || 'Order Summary'}</h2>
+
+          {cartItems.length === 0 ? (
+            <p className="cs-muted">{t('summaryEmpty') || 'Cart is empty.'}</p>
+          ) : (
+            <ul className="cs-items">
+              {cartItems.map((item, idx) => (
+                <li key={idx} className="cs-item">
+                  <PreviewStack layers={item.previewFrontLayers} fallbackSrc={item.previewFront || "/assets/controller.webp"} />
+                  <div className="cs-item__body">
+                    <div className="cs-item__row">
+                      <strong>{cartItemName(item, lang)} <span className="cs-muted">× {item.quantity || 1}</span></strong>
                       <span>{formatFromBhd((item.unitPrice || item.total || 0) * (item.quantity || 1))}</span>
                     </div>
-                    <ItemCustomizationSummary item={item} lang={lang} compact />
+                    <details className="cs-item__details">
+                      <summary>{String(t('itemDetailsHeading') || 'Details').replace(/[:：]\s*$/, '')}</summary>
+                      <ItemCustomizationSummary item={item} lang={lang} compact hideHeading />
+                    </details>
                   </div>
-                ))}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!isLocalCheckout && freeThreshold > 0 && (
+            <div className={`cc-note ${freeShipping ? 'cc-note--green' : ''} cs-free`}>
+              <div style={{ flex: 1 }}>
+                <div>{freeShipping ? t('ccFreeShipUnlocked') : t('ccFreeShipProgress', { amount: formatFromBhd(freeLeft) })}</div>
+                {!freeShipping && <div className="cc-progress" aria-hidden="true"><span style={{ width: `${Math.min(100, (subtotal / freeThreshold) * 100)}%` }} /></div>}
               </div>
-            )}
+            </div>
+          )}
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', color: '#ccc' }}>
-              <span>{t('itemsCountLabel')}:</span>
-              <span>{itemsCount}</span>
+          <dl className="cs-totals">
+            <div><dt>{t('itemsCountLabel')}</dt><dd>{itemsCount}</dd></div>
+            <div><dt>{t('subtotalLabel')}</dt><dd>{formatFromBhd(subtotal)}</dd></div>
+            <div>
+              <dt>{t('shippingLabel')}</dt>
+              <dd>{shippingCost === 0 && freeShipping ? <span className="cs-free-tag">{lang === 'ar' ? 'مجاني' : 'Free'}</span> : formatFromBhd(shippingCost)}</dd>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', color: '#ccc' }}>
-              <span>{t('subtotalLabel')}:</span>
-              <span>{formatFromBhd(subtotal)}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', color: '#ccc' }}>
-              <span>{t('shippingLabel')}:</span>
-              <span>{formatFromBhd(shippingCost)}</span>
-            </div>
-
             {discountAmount > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', color: '#4ade80' }}>
-                <span>{t('discountLabel') || 'Discount'}:</span>
-                <span>-{formatFromBhd(discountAmount)}</span>
-              </div>
+              <div className="cs-green"><dt>{t('discountLabel') || 'Discount'}</dt><dd>-{formatFromBhd(discountAmount)}</dd></div>
             )}
+          </dl>
 
-            <hr style={{ borderColor: '#333', margin: '1rem 0' }} />
-
-            <div style={{ marginBottom: '1rem' }}>
-              <label style={{ display: 'block', marginBottom: '0.35rem', fontSize: '0.9rem', color: '#ccc' }}>
-                {t('discountCodeLabel') || 'Discount code'}
-              </label>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <input
-                  type="text"
-                  value={discountInput}
-                  onChange={(e) => setDiscountInput(e.target.value)}
-                  placeholder={t('discountCodePlaceholder') || ''}
-                  autoComplete="off"
-                  style={{ flex: '1 1 160px', padding: '0.5rem', minWidth: 0 }}
-                />
-                <button
-                  type="button"
-                  onClick={handleApplyDiscount}
-                  disabled={discountLoading || !discountInput.trim()}
-                  style={{
-                    padding: '0.5rem 0.85rem',
-                    borderRadius: '6px',
-                    border: '1px solid #30363d',
-                    background: '#21262d',
-                    color: '#e6edf3',
-                    cursor: discountLoading ? 'wait' : 'pointer',
-                    fontWeight: 600
-                  }}
-                >
-                  {discountLoading ? '…' : (t('discountApply') || 'Apply')}
-                </button>
-              </div>
-              {discountMessage && (
-                <div style={{ marginTop: '0.35rem', fontSize: '0.85rem', color: appliedDiscount ? '#4ade80' : '#f87171' }}>
-                  {discountMessage}
-                </div>
-              )}
+          <div className="cs-code">
+            <label htmlFor="cs-code">{t('discountCodeLabel') || 'Discount code'}</label>
+            <div>
+              <input id="cs-code" type="text" value={discountInput} onChange={(e) => setDiscountInput(e.target.value)} placeholder={t('discountCodePlaceholder') || ''} autoComplete="off" />
+              <button type="button" className="cc-btn cc-btn--ghost cc-btn--sm" onClick={handleApplyDiscount} disabled={discountLoading || !discountInput.trim()}>
+                {discountLoading ? '…' : (t('discountApply') || 'Apply')}
+              </button>
             </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.2rem', fontWeight: 'bold', color: '#4ade80' }}>
-              <span>{t('totalDueLabel')}:</span>
-              <span>{formatFromBhd(totalDue)}</span>
-            </div>
-            {chargeNote ? (
-              <p style={{ marginTop: '0.75rem', fontSize: '0.82rem', color: '#8b949e', lineHeight: 1.5 }}>{chargeNote}</p>
-            ) : null}
+            {discountMessage && <p className={appliedDiscount ? 'cs-green' : 'cs-red'}>{discountMessage}</p>}
           </div>
-        </div>
 
+          <div className="cs-total">
+            <span>{t('totalDueLabel')}</span>
+            <strong>{formatFromBhd(totalDue)}</strong>
+          </div>
+          {chargeNote ? <p className="cs-muted cs-small">{chargeNote}</p> : null}
+        </aside>
       </div>
     </div>
   );

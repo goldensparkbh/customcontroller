@@ -12,13 +12,13 @@ require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
  * longer depends on the runtime rewrite.
  *
  * Prereqs (same as the running server / upload endpoint):
- *   DATABASE_URL                 — Postgres connection string
- *   DO_SPACES_BUCKET             — Spaces bucket (e.g. customcontroller)
+ *   DATABASE_URL                 - Postgres connection string
+ *   DO_SPACES_BUCKET             - Spaces bucket (e.g. customcontroller)
  *   one of:
- *     DO_SPACES_PUBLIC_BASE_URL  — e.g. https://bucket.fra1.digitaloceanspaces.com
- *     DO_SPACES_CDN_BASE_URL     — e.g. https://bucket.fra1.cdn.digitaloceanspaces.com
- *     DO_SPACES_ENDPOINT         — e.g. https://bucket.fra1.digitaloceanspaces.com
- *   DO_SPACES_KEY_PREFIX / DO_SPACES_LEGACY_MIGRATE_PREFIX — migrated files prefix (default: migrated)
+ *     DO_SPACES_PUBLIC_BASE_URL  - e.g. https://bucket.fra1.digitaloceanspaces.com
+ *     DO_SPACES_CDN_BASE_URL     - e.g. https://bucket.fra1.cdn.digitaloceanspaces.com
+ *     DO_SPACES_ENDPOINT         - e.g. https://bucket.fra1.digitaloceanspaces.com
+ *   DO_SPACES_KEY_PREFIX / DO_SPACES_LEGACY_MIGRATE_PREFIX - migrated files prefix (default: migrated)
  *
  * Usage (from repo root):
  *   node server/scripts/rewrite-firebase-urls-in-db.cjs            # dry-run (no writes)

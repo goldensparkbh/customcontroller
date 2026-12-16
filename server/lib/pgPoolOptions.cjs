@@ -8,10 +8,10 @@ const path = require("path");
  * Fixes SELF_SIGNED_CERT_IN_CHAIN when Node does not trust the provider CA.
  *
  * Set one of:
- *   DATABASE_SSL_CA_PEM — full PEM text (App Platform secret; use real newlines or \n)
- *   DATABASE_SSL_CA_PATH or PGSSLROOTCERT — path to CA file (local / mounted)
- *   DATABASE_SSL_REJECT_UNAUTHORIZED=false — weaker; dev / emergency only
- *   DATABASE_SSL_RELAX_DO=false — disable auto-relax below (when you use DATABASE_SSL_CA_PEM)
+ *   DATABASE_SSL_CA_PEM - full PEM text (App Platform secret; use real newlines or \n)
+ *   DATABASE_SSL_CA_PATH or PGSSLROOTCERT - path to CA file (local / mounted)
+ *   DATABASE_SSL_REJECT_UNAUTHORIZED=false - weaker; dev / emergency only
+ *   DATABASE_SSL_RELAX_DO=false - disable auto-relax below (when you use DATABASE_SSL_CA_PEM)
  *
  * App Platform / containers often have no CA file: if DATABASE_URL host is
  * `*.db.ondigitalocean.com` and no PEM/path/builtin CA is set, we use TLS with
@@ -46,7 +46,7 @@ function resolveCaFilePath() {
   }
 
   /*
-   * `__dirname` is `server/lib` — sibling `ca-certificate.crt` in `server/`
+   * `__dirname` is `server/lib` - sibling `ca-certificate.crt` in `server/`
    */
   const builtin = path.join(__dirname, "..", "ca-certificate.crt");
   if (fs.existsSync(builtin)) return builtin;

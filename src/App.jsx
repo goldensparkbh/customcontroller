@@ -2,7 +2,10 @@ import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 
 import Navbar from './components/Navbar.jsx';
+import SiteFooter from './components/SiteFooter.jsx';
+import { LangProvider, useLang } from './context/LangContext.jsx';
 import LoadingState from './components/LoadingState.jsx';
+import RouteSeo from './components/RouteSeo.jsx';
 import MaintenanceGate from './components/MaintenanceGate.jsx';
 import { CurrencyProvider } from './context/CurrencyContext.jsx';
 import { CheckoutCountryProvider } from './context/CheckoutCountryContext.jsx';
@@ -62,10 +65,34 @@ const ProtectedRoute = ({ children }) => {
   return children;
 };
 
+function PageFallback() {
+  return <div className="cc-loader" role="status" aria-label="Loading"><div className="cc-loader__ring" /></div>;
+}
+
 function App() {
+  return (
+    <LangProvider>
+      <AppShell />
+    </LangProvider>
+  );
+}
+
+function AppShell() {
   const location = useLocation();
+  const { lang } = useLang();
   const hideNavbarOn = ['/pos'];
   const shouldHideNavbar = hideNavbarOn.includes(location.pathname) || location.pathname.startsWith('/admin');
+  const isConfigurator = location.pathname.startsWith('/configurator') || location.pathname === '/local';
+  const showFooter = !shouldHideNavbar && !isConfigurator;
+
+  React.useEffect(() => {
+    document.body.classList.toggle('cc-site', !shouldHideNavbar);
+    return () => document.body.classList.remove('cc-site');
+  }, [shouldHideNavbar]);
+
+  React.useEffect(() => {
+    if (!location.hash) window.scrollTo(0, 0);
+  }, [location.pathname, location.hash]);
 
   React.useEffect(() => {
     document.body.classList.toggle('theme-light', localStorage.getItem('ez_theme') === 'light');
@@ -85,8 +112,10 @@ function App() {
     <CurrencyProvider>
     <CheckoutCountryProvider>
     <MaintenanceGate>
+      <RouteSeo />
       {!shouldHideNavbar && <Navbar />}
-      <Suspense fallback={<LoadingState message="Loading..." fullScreen />}>
+      <main id="cc-main" key={lang}>
+      <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/collectors" element={<CollectorsPage />} />
@@ -125,6 +154,8 @@ function App() {
 
         </Routes>
       </Suspense>
+      </main>
+      {showFooter && <SiteFooter />}
     </MaintenanceGate>
     </CheckoutCountryProvider>
     </CurrencyProvider>

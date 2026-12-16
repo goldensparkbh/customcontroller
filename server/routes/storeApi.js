@@ -7,6 +7,7 @@ const { rewriteFirebaseMediaUrlsIfConfigured } = require("../lib/assetUrlRewrite
 const { getMaintenanceStatus } = require("../lib/maintenanceMode.cjs");
 const { getExchangeRates } = require("../lib/exchangeRates.cjs");
 const { suggestCurrencyForRequest } = require("../lib/geoCurrency.cjs");
+const pricing = require("../lib/pricing.cjs");
 
 module.exports = function createStoreApi(pool) {
   const r = express.Router();
@@ -249,24 +250,41 @@ module.exports = function createStoreApi(pool) {
         optsByPart.set(partId, list);
       });
 
+      const now = new Date();
       const partsList = [];
       partRows.forEach((row) => {
         const m = row.path.match(/^configurator_parts\/([^/]+)$/u);
         if (!m) return;
         const id = m[1];
         const data = row.data || {};
-        const options = optsByPart.get(id) || [];
-        partsList.push({ id, ...data, options });
+        /*
+         * Raw discount fields (discountType/discountValue/discountActive/discountEndsAt) come
+         * through the spread; `pricing` is the computed effective price (src/lib/pricing.js).
+         */
+        const options = (optsByPart.get(id) || []).map((opt) => ({
+          ...opt,
+          pricing: pricing.effectiveOptionPrice(opt, data, now)
+        }));
+        partsList.push({ id, ...data, discount: pricing.getActiveDiscount(data, now), options });
       });
 
       let basePrice = 0;
       let baseQuantity = null;
       let basePurchasePrice = 0;
+      let basePricing = { price: 0, originalPrice: 0, discount: null };
+      let baseDiscountFields = {};
       const baseRow = await dao.getRow(pool, "configurator_settings/general");
       if (baseRow && baseRow.data) {
         basePrice = Number(baseRow.data.basePrice) || Number(baseRow.data.sellPrice) || 0;
         if (baseRow.data.quantity != null) baseQuantity = Number(baseRow.data.quantity) || 0;
         basePurchasePrice = Number(baseRow.data.purchasePrice) || 0;
+        basePricing = pricing.effectiveBasePrice(baseRow.data, now);
+        baseDiscountFields = {
+          discountType: baseRow.data.discountType || null,
+          discountValue: baseRow.data.discountValue != null ? Number(baseRow.data.discountValue) : null,
+          discountActive: baseRow.data.discountActive === true,
+          discountEndsAt: baseRow.data.discountEndsAt || null
+        };
       }
 
       let baseControllerLowStockThreshold = 5;
@@ -282,11 +300,39 @@ module.exports = function createStoreApi(pool) {
           basePrice,
           baseQuantity,
           basePurchasePrice,
-          baseControllerLowStockThreshold
+          baseControllerLowStockThreshold,
+          baseDiscount: baseDiscountFields,
+          basePricing
         })
       );
     } catch (err) {
       console.error("[store catalog]", err);
+      res.status(500).json({ error: String(err.message || err) });
+    }
+  });
+
+  /*
+   * Public shop settings for the storefront (no secrets).
+   */
+  r.get("/shop/settings", async (_req, res) => {
+    try {
+      const settingsRow = await dao.getRow(pool, "admin_settings/general");
+      const settings = (settingsRow && settingsRow.data) || {};
+      const baseRow = await dao.getRow(pool, "configurator_settings/general");
+      const base = pricing.effectiveBasePrice((baseRow && baseRow.data) || {}, new Date());
+      const freeShippingThreshold = pricing.resolveFreeShippingThreshold(settings.freeShippingThreshold);
+      res.set("Cache-Control", "public, max-age=60");
+      res.json({
+        currency: "BHD",
+        freeShippingThreshold,
+        freeShippingEnabled: freeShippingThreshold > 0,
+        shippingRates: pricing.SHIPPING_RATES_BHD,
+        basePrice: base.price,
+        baseOriginalPrice: base.originalPrice,
+        baseDiscount: base.discount
+      });
+    } catch (err) {
+      console.error("[shop settings]", err);
       res.status(500).json({ error: String(err.message || err) });
     }
   });
@@ -325,6 +371,28 @@ module.exports = function createStoreApi(pool) {
     } catch (err) {
       console.error("[homepage banners]", err);
       res.status(500).json({ error: String(err.message || err) });
+    }
+  });
+
+  r.get("/homepage/reviews", async (_req, res) => {
+    try {
+      const row = await dao.getRow(pool, "admin_settings/home_reviews");
+      const list = row && row.data && Array.isArray(row.data.items) ? row.data.items : [];
+      res.json({
+        items: list
+          .filter((r) => r && r.enabled !== false && String(r.name || "").trim() && String(r.text || "").trim())
+          .slice(0, 12)
+          .map((r) => ({
+            id: String(r.id || ""),
+            name: String(r.name).trim(),
+            city: String(r.city || "").trim(),
+            text: String(r.text).trim(),
+            rating: Math.min(5, Math.max(1, Math.round(Number(r.rating)) || 5))
+          }))
+      });
+    } catch (err) {
+      console.error("[homepage reviews]", err);
+      res.status(500).json({ error: "reviews_unavailable" });
     }
   });
 

@@ -12,9 +12,9 @@
  *
  * Env:
  *   DO_SPACES_BUCKET
- *   DO_SPACES_PUBLIC_BASE_URL — optional; origin or CDN base (with or without /{bucket})
- *   DO_SPACES_CDN_BASE_URL    — optional override for CDN base (e.g. https://bucket.fra1.cdn.digitaloceanspaces.com)
- *   DO_SPACES_ENDPOINT        — fallback when PUBLIC_BASE_URL is unset
+ *   DO_SPACES_PUBLIC_BASE_URL - optional; origin or CDN base (with or without /{bucket})
+ *   DO_SPACES_CDN_BASE_URL    - optional override for CDN base (e.g. https://bucket.fra1.cdn.digitaloceanspaces.com)
+ *   DO_SPACES_ENDPOINT        - fallback when PUBLIC_BASE_URL is unset
  */
 
 function normalizeObjectKey(key) {
@@ -59,7 +59,7 @@ function deriveCdnBaseWithBucket(originOrCdnBase, bucket) {
 }
 
 /**
- * @param {string} objectKey — e.g. uploads/file.png or migrated/path/file.png
+ * @param {string} objectKey - e.g. uploads/file.png or migrated/path/file.png
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {string}
  */

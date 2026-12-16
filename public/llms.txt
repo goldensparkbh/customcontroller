@@ -1,0 +1,26 @@
+# Custom Controller
+
+> Online store in the Kingdom of Bahrain for custom-built PlayStation 5 DualSense controllers. Customers design their controller in a live configurator (shells, buttons, D-pad, touchpad, triggers and magnetic TMR analog sticks), and each controller is hand-assembled in Bahrain and shipped across the GCC. Site languages: Arabic (default) and English.
+
+## Key facts
+
+- Product: custom PS5 DualSense controllers, built to order, plus ready-made designer controllers.
+- Starting price: 27 BHD for the base controller; each custom part adds its own price, shown in the configurator.
+- Free shipping on orders of 60 BHD or more.
+- Shipping: delivery inside Bahrain 2 BHD, pickup in Bahrain free, international (GCC) 5 BHD per two controllers.
+- Warranty: 1 year on TMR (magnetic) analog sticks. TMR sticks do not drift.
+- Payment: credit and debit cards online. Prices are in Bahraini dinar (BHD).
+- Order tracking: https://customcontroller.co/trackorder (a tracking email is sent when the order ships).
+- Contact: +973 3369 9393, Fhonelstore.2022@gmail.com, Instagram @fhonelstore.
+
+## Pages
+
+- [Home](https://customcontroller.co/): overview, ready controllers, how it works, FAQ.
+- [Configurator](https://customcontroller.co/configurator): design your own PS5 controller with a live 3D preview.
+- [Ready controllers](https://customcontroller.co/artists): finished designer controllers ready to order.
+- [Collectors](https://customcontroller.co/collectors)
+- [Track order](https://customcontroller.co/trackorder)
+- [Contact](https://customcontroller.co/contact)
+- [Terms & conditions](https://customcontroller.co/terms)
+- [Privacy policy](https://customcontroller.co/privacy)
+- [Return policy](https://customcontroller.co/returns)

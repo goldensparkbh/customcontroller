@@ -25,6 +25,9 @@ const sharp = require("sharp");
 const { FormData: UndiciFormData, Blob: UndiciBlob } = require("undici");
 const FormDataCtor = typeof FormData !== "undefined" ? FormData : UndiciFormData;
 const BlobCtor = typeof Blob !== "undefined" ? Blob : UndiciBlob;
+/* Server-only additions (not in functions/index.js): shared pricing + server price check. */
+const sharedPricing = require("../pricing.cjs");
+const orderPricing = require("../orderPricing.cjs");
 
 dotenv.config({ path: path.join(__dirname, ".env") });
 
@@ -514,7 +517,22 @@ function normalizeOrderHandlerPath(req) {
 }
 
 function roundMoney(n) {
-  return Math.round(toFiniteNumber(n, 0) * 100) / 100;
+  /* BHD has 3 decimals (fils). Was 2 decimals before the pricing work. */
+  return sharedPricing.roundBhd(toFiniteNumber(n, 0));
+}
+
+/*
+ * Free shipping (server-enforced): when the cart subtotal (BHD) reaches
+ * admin_settings/general.freeShippingThreshold (default 60, 0 = off), shipping is 0.
+ * Mutates `amounts.shippingCost`.
+ */
+function applyFreeShippingToAmounts(amounts, settings = {}) {
+  const threshold = sharedPricing.resolveFreeShippingThreshold(settings.freeShippingThreshold);
+  const clientShippingCost = toFiniteNumber(amounts.shippingCost, 0);
+  const qualifies = sharedPricing.qualifiesForFreeShipping(amounts.subtotal, threshold);
+  const freeShippingApplied = qualifies && clientShippingCost > 0;
+  if (qualifies) amounts.shippingCost = 0;
+  return { threshold, qualifies, freeShippingApplied, clientShippingCost };
 }
 
 function parseFirestoreDateValue(value) {
@@ -728,6 +746,7 @@ async function handleDiscountValidate(req, res) {
     const body = req.body || {};
     const amounts = getNormalizedOrderAmounts(body);
     const db = getFirestore();
+    const freeShipping = applyFreeShippingToAmounts(amounts, await getGeneralAdminSettings());
     const v = await validateDiscountForCart(db, body.code || body.discountCode, amounts);
     if (!v.ok) return res.status(400).json({ success: false, error: v.error });
     const newTotal = roundMoney(Math.max(0, amounts.subtotal + amounts.shippingCost - v.discountAmount));
@@ -737,7 +756,9 @@ async function handleDiscountValidate(req, res) {
       code: v.code,
       discountType: v.discountType,
       description: v.description,
-      newTotal
+      newTotal,
+      shippingCost: amounts.shippingCost,
+      freeShipping: freeShipping.qualifies
     });
   } catch (error) {
     console.error("[handleDiscountValidate]", error);
@@ -1454,7 +1475,35 @@ function validateSmtpConfig(config) {
   return "";
 }
 
+/*
+ * Local development only: when SMTP_DEV_HOST is set, every email goes to that plain SMTP
+ * catcher (e.g. Mailpit) without auth/TLS, regardless of the Namecheap settings.
+ * Never set this in production.
+ */
+function getDevSmtpTransporter(settings = {}) {
+  const host = String(process.env.SMTP_DEV_HOST || "").trim();
+  if (!host) return null;
+  const port = Number(process.env.SMTP_DEV_PORT || 1025) || 1025;
+  const base = getSmtpConfig(settings);
+  const config = {
+    ...base,
+    host,
+    port,
+    secure: false,
+    fromEmail: base.fromEmail || "dev@localhost",
+    fromName: base.fromName || "Dev Store"
+  };
+  const configKey = `dev:${host}:${port}`;
+  if (!cachedSmtpTransporter || cachedSmtpTransporterKey !== configKey) {
+    cachedSmtpTransporter = nodemailer.createTransport({ host, port, secure: false, ignoreTLS: true });
+    cachedSmtpTransporterKey = configKey;
+  }
+  return { transporter: cachedSmtpTransporter, config, error: "" };
+}
+
 function getSmtpTransporter(settings = {}) {
+  const devTransport = getDevSmtpTransporter(settings);
+  if (devTransport) return devTransport;
   const config = getSmtpConfig(settings);
   const configError = validateSmtpConfig(config);
   if (configError) {
@@ -1788,7 +1837,8 @@ function serializeTrackDate(value) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
-function buildPublicTrackingOrder(orderId, orderDoc = {}) {
+function buildPublicTrackingOrder(orderId, orderDoc = {}, settings = null) {
+  const trackingNumber = orderDoc?.shipping?.trackingNumber || "";
   return {
     id: orderId,
     orderNumber: orderDoc.orderNumber || "",
@@ -1801,7 +1851,9 @@ function buildPublicTrackingOrder(orderId, orderDoc = {}) {
     updatedAt: serializeTrackDate(orderDoc.updatedAt),
     shipping: {
       method: orderDoc?.shipping?.method || "",
-      trackingNumber: orderDoc?.shipping?.trackingNumber || ""
+      trackingNumber,
+      carrierName: settings && trackingNumber ? getCarrierName(settings) : "",
+      carrierTrackingUrl: settings && trackingNumber ? buildCarrierTrackingUrl(settings, trackingNumber) : ""
     },
     items: Array.isArray(orderDoc.items) ? orderDoc.items.map((item) => ({
       name: item?.name || "Item",
@@ -2169,6 +2221,198 @@ async function sendOrderNotificationEmails({ req, orderId, orderDoc, settings })
   return emailNotifications;
 }
 
+/*
+ * ---------------------------------------------------------------------------
+ * Shipment tracking email (server-only addition, not in functions/index.js).
+ * Sent when an admin adds or changes `shipping.trackingNumber` on an order.
+ * `trackingEmailSentFor` (array of tracking numbers) prevents duplicates.
+ * ---------------------------------------------------------------------------
+ */
+const DEFAULT_CARRIER_NAME = "SMSA Express";
+const DEFAULT_CARRIER_TRACKING_URL_TEMPLATE = "https://www.smsaexpress.com/trackingdetails?tracknumbers={trackingNumber}";
+
+function normalizeTrackingNumber(value) {
+  return String(value == null ? "" : value).trim();
+}
+
+function getCarrierName(settings = {}) {
+  return String(settings.carrierName || "").trim() || DEFAULT_CARRIER_NAME;
+}
+
+function buildCarrierTrackingUrl(settings = {}, trackingNumber = "") {
+  const number = normalizeTrackingNumber(trackingNumber);
+  if (!number) return "";
+  const template = String(settings.carrierTrackingUrlTemplate || "").trim() || DEFAULT_CARRIER_TRACKING_URL_TEMPLATE;
+  if (!/^https?:\/\//i.test(template)) return "";
+  if (template.includes("{trackingNumber}")) {
+    return template.split("{trackingNumber}").join(encodeURIComponent(number));
+  }
+  const separator = template.includes("?") ? "&" : "?";
+  return `${template}${separator}tracknumbers=${encodeURIComponent(number)}`;
+}
+
+function buildTrackingEmail(context, { trackingNumber, carrierName, carrierUrl, internalUrl }) {
+  const subject = `${context.storeName} | Your order ${context.orderLabel} has shipped · تم شحن طلبك ${context.orderLabel}`;
+  const text = [
+    `مرحباً ${context.customerName}،`,
+    `تم شحن طلبك ${context.orderLabel} مع ${carrierName}.`,
+    `رقم التتبع: ${trackingNumber}`,
+    carrierUrl ? `تتبع الشحنة: ${carrierUrl}` : "",
+    internalUrl ? `حالة الطلب: ${internalUrl}` : "",
+    "",
+    "----",
+    "",
+    `Hello ${context.customerName},`,
+    `Your order ${context.orderLabel} has shipped with ${carrierName}.`,
+    `Tracking number: ${trackingNumber}`,
+    carrierUrl ? `Track your shipment: ${carrierUrl}` : "",
+    internalUrl ? `Order status: ${internalUrl}` : "",
+    "",
+    context.storeName
+  ].filter((line) => line !== null && line !== undefined).join("\n");
+
+  /* Arabic and English are kept in separate blocks so mixed-direction text renders cleanly. */
+  const twoLang = (ar, en) => `<span dir="rtl" style="display:block;">${escapeHtml(ar)}</span><span dir="ltr" style="display:block;">${escapeHtml(en)}</span>`;
+  const button = (href, labelHtml, primary) => `<a href="${escapeHtml(href)}" style="display:inline-block;margin:4px;${primary ? "background:#0de1d8;color:#07131a;" : "background:transparent;color:#9efdf8;border:1px solid #0de1d8;"}text-decoration:none;padding:10px 22px;border-radius:999px;font-weight:800;line-height:1.5;">${labelHtml}</a>`;
+  const card = (labelHtml, value) => `<div style="padding:14px;border-radius:14px;background:#0f141b;border:1px solid rgba(255,255,255,0.08);"><div style="font-size:12px;color:#8b949e;letter-spacing:0.04em;">${labelHtml}</div><div dir="ltr" style="margin-top:6px;color:#ffffff;font-weight:700;word-break:break-all;">${escapeHtml(value)}</div></div>`;
+
+  const primaryActionHtml = [
+    carrierUrl ? button(carrierUrl, twoLang(`تتبع الشحنة مع ${carrierName}`, `Track with ${carrierName}`), true) : "",
+    internalUrl ? button(internalUrl, twoLang("حالة الطلب", "Order status"), false) : ""
+  ].filter(Boolean).join("");
+
+  const summaryHtml = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:22px;">
+      ${card(twoLang("رقم الطلب", "Order"), context.orderLabel)}
+      ${card(twoLang("شركة الشحن", "Carrier"), carrierName)}
+      ${card(twoLang("رقم التتبع", "Tracking number"), trackingNumber)}
+    </div>
+  `;
+  const bodyHtml = `
+    <div dir="rtl" style="margin-bottom:18px;padding:16px;border-radius:16px;background:#0f141b;border:1px solid rgba(255,255,255,0.08);text-align:right;line-height:1.8;color:#d7dee7;">
+      مرحباً ${escapeHtml(context.customerName)}،<br />
+      تم شحن طلبك <strong dir="ltr" style="color:#ffffff;unicode-bidi:isolate;">${escapeHtml(context.orderLabel)}</strong> مع <span dir="ltr" style="unicode-bidi:isolate;">${escapeHtml(carrierName)}</span>.<br />
+      رقم التتبع: <strong dir="ltr" style="color:#9efdf8;unicode-bidi:isolate;">${escapeHtml(trackingNumber)}</strong>
+      ${carrierUrl ? `<br />يمكنك تتبع الشحنة من <a href="${escapeHtml(carrierUrl)}" style="color:#9efdf8;">موقع ${escapeHtml(carrierName)}</a>.` : ""}
+    </div>
+    <div dir="ltr" style="margin-bottom:18px;padding:16px;border-radius:16px;background:#0f141b;border:1px solid rgba(255,255,255,0.08);text-align:left;line-height:1.8;color:#d7dee7;">
+      Hello ${escapeHtml(context.customerName)},<br />
+      Your order <strong style="color:#ffffff;">${escapeHtml(context.orderLabel)}</strong> has shipped with ${escapeHtml(carrierName)}.
+      Tracking number: <strong style="color:#9efdf8;">${escapeHtml(trackingNumber)}</strong>.
+      ${carrierUrl ? `<br />Track your shipment on the <a href="${escapeHtml(carrierUrl)}" style="color:#9efdf8;">${escapeHtml(carrierName)} website</a>.` : ""}
+    </div>
+  `;
+  const html = wrapOrderEmail({
+    context,
+    title: "Your order has shipped",
+    subtitle: `<span dir="rtl" style="display:block;font-size:22px;font-weight:800;color:#ffffff;">تم شحن طلبك</span><span dir="ltr" style="display:block;">${escapeHtml(context.orderLabel)} · ${escapeHtml(carrierName)} · ${escapeHtml(trackingNumber)}</span>`,
+    summaryHtml,
+    bodyHtml,
+    primaryActionHtml
+  });
+  return { subject, text, html };
+}
+
+/**
+ * Sends the tracking email for one order and records the result on the order.
+ * @returns {Promise<{ status: string, to?: string, trackingNumber?: string, error?: string, messageId?: string }>}
+ */
+async function sendOrderTrackingEmail({ orderId, req = null, force = false, orderDoc: providedDoc = null }) {
+  const db = getFirestore();
+  const ref = db.collection("orders").doc(String(orderId || ""));
+  let orderDoc = providedDoc;
+  if (!orderDoc) {
+    const snap = await ref.get();
+    if (!snap.exists) return { status: "order_not_found" };
+    orderDoc = snap.data() || {};
+  }
+  const trackingNumber = normalizeTrackingNumber(orderDoc?.shipping?.trackingNumber);
+  if (!trackingNumber) return { status: "no_tracking_number" };
+  const to = String(orderDoc?.customer?.email || "").trim();
+  if (!to || !isValidEmailAddress(to)) return { status: "missing_recipient", trackingNumber };
+
+  const sentFor = Array.isArray(orderDoc.trackingEmailSentFor) ? orderDoc.trackingEmailSentFor.map(normalizeTrackingNumber) : [];
+  if (!force && sentFor.includes(trackingNumber)) return { status: "already_sent", to, trackingNumber };
+
+  const settings = await getGeneralAdminSettings();
+  if (!force && settings.trackingEmailEnabled === false) return { status: "disabled", to, trackingNumber };
+
+  const result = { status: "pending", to, trackingNumber, error: "", messageId: "", sentAt: "" };
+  const { transporter, config, error } = getSmtpTransporter(settings);
+  if (!transporter) {
+    result.status = "not_configured";
+    result.error = error;
+  } else {
+    try {
+      const context = buildOrderEmailContext({ req, settings, orderId: String(orderId), orderDoc });
+      const carrierName = getCarrierName(settings);
+      const carrierUrl = buildCarrierTrackingUrl(settings, trackingNumber);
+      const siteBaseUrl = getSiteBaseUrl(req, settings);
+      const internalBase = String(siteBaseUrl || settings.websiteBaseUrl || "").trim().replace(/\/$/, "");
+      const internalUrl = internalBase ? `${internalBase}/trackorder?order=${encodeURIComponent(String(orderId))}` : "";
+      const mail = buildTrackingEmail(context, { trackingNumber, carrierName, carrierUrl, internalUrl });
+      const info = await transporter.sendMail({
+        from: { name: config.fromName, address: config.fromEmail },
+        to,
+        replyTo: config.replyTo || undefined,
+        subject: mail.subject,
+        text: mail.text,
+        html: mail.html
+      });
+      result.status = "sent";
+      result.sentAt = new Date().toISOString();
+      result.messageId = info && info.messageId ? String(info.messageId) : "";
+    } catch (sendError) {
+      result.status = "failed";
+      result.error = sendError.message || "Tracking email failed";
+    }
+  }
+
+  if (result.status !== "sent") {
+    console.error(`[trackingEmail] order ${orderId} tracking ${trackingNumber}: ${result.status} ${result.error || ""}`);
+  }
+
+  try {
+    /* Re-read so a concurrent save does not lose entries. */
+    const fresh = await ref.get();
+    const current = fresh.exists ? (fresh.data() || {}) : {};
+    const currentSentFor = Array.isArray(current.trackingEmailSentFor) ? current.trackingEmailSentFor : [];
+    const update = { trackingEmail: { ...result, carrier: getCarrierName(settings) } };
+    if (result.status === "sent" && !currentSentFor.map(normalizeTrackingNumber).includes(trackingNumber)) {
+      update.trackingEmailSentFor = [...currentSentFor, trackingNumber];
+    }
+    await ref.update(update);
+  } catch (updateError) {
+    console.error("[trackingEmail] could not record result", updateError);
+  }
+  return result;
+}
+
+/**
+ * Order update hook: email the customer when the tracking number was added or changed.
+ * Never throws (email problems must not break the admin save).
+ */
+async function runOrderTrackingEmailSideEffects(change, context, options = {}) {
+  try {
+    const after = change.after.data() || {};
+    const before = change.before.data() || {};
+    const orderId = context.params.orderId;
+    const nextTracking = normalizeTrackingNumber(after?.shipping?.trackingNumber);
+    const prevTracking = normalizeTrackingNumber(before?.shipping?.trackingNumber);
+    if (!orderId || !nextTracking || nextTracking === prevTracking) return { status: "unchanged" };
+    const sentFor = Array.isArray(after.trackingEmailSentFor) ? after.trackingEmailSentFor.map(normalizeTrackingNumber) : [];
+    if (sentFor.includes(nextTracking)) return { status: "already_sent" };
+    return await sendOrderTrackingEmail({ orderId, req: options.req || null });
+  } catch (err) {
+    console.error("[trackingEmail] side effect error", err);
+    return { status: "error", error: err.message || String(err) };
+  }
+}
+
+exports.sendOrderTrackingEmail = sendOrderTrackingEmail;
+exports.runOrderTrackingEmailSideEffects = runOrderTrackingEmailSideEffects;
+exports.buildCarrierTrackingUrl = buildCarrierTrackingUrl;
+
 function passwordsMatch(stored, provided) {
   const left = String(stored || "");
   const right = String(provided || "");
@@ -2328,6 +2572,103 @@ async function handleInStoreOrder(req, res) {
   });
 }
 
+/*
+ * Server-side checks for createOrder (server-only addition, not in functions/index.js).
+ * See server/lib/orderPricing.cjs for the modes (PRICE_VERIFICATION_MODE=off|log|enforce).
+ */
+const TAP_THREE_DECIMAL_CURRENCIES = new Set(["BHD", "KWD", "OMR", "JOD", "IQD", "TND", "LYD"]);
+
+function formatTapAmount(amount, currency) {
+  const code = String(currency || "BHD").toUpperCase();
+  const decimals = TAP_THREE_DECIMAL_CURRENCIES.has(code) ? 3 : 2;
+  return Number(amount).toFixed(decimals);
+}
+
+async function fetchTapCharge(chargeId) {
+  const TAP_SECRET = process.env.TAP_SECRET_KEY || "";
+  if (!TAP_SECRET) return { ok: false, status: "skipped_no_key" };
+  const id = String(chargeId || "").trim();
+  if (!/^[A-Za-z0-9_]+$/.test(id)) return { ok: false, status: "missing_charge_id" };
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+  try {
+    const tapRes = await fetch(`https://api.tap.company/v2/charges/${encodeURIComponent(id)}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${TAP_SECRET}` },
+      signal: controller ? controller.signal : undefined
+    });
+    const json = await tapRes.json().catch(() => ({}));
+    if (!tapRes.ok) return { ok: false, status: "tap_error", httpStatus: tapRes.status };
+    return { ok: true, status: "fetched", charge: json };
+  } catch (err) {
+    return { ok: false, status: "tap_unreachable", error: err.message || String(err) };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Confirms with Tap that the charge the browser reported is captured, for the right amount,
+ * and not already attached to another order.
+ */
+async function verifyTapPaymentForOrder(db, body, expectedTotal) {
+  const chargeId = String(body?.paymentDetails?.id || body?.tapChargeId || "").trim();
+  const result = { status: "", chargeId, checkedAt: new Date().toISOString() };
+  if (!chargeId) {
+    result.status = "missing_charge_id";
+    return result;
+  }
+  try {
+    const dup = await db.collection("orders").where("tapChargeId", "==", chargeId).limit(1).get();
+    if (!dup.empty) {
+      result.status = "duplicate_charge";
+      result.duplicateOrderId = dup.docs[0].id;
+      return result;
+    }
+  } catch (dupErr) {
+    console.error("[orderHandler] duplicate charge lookup failed", dupErr);
+  }
+  const fetched = await fetchTapCharge(chargeId);
+  if (!fetched.ok) {
+    result.status = fetched.status;
+    if (fetched.error) result.error = fetched.error;
+    return result;
+  }
+  const charge = fetched.charge || {};
+  const chargeStatus = String(charge.status || "").toUpperCase();
+  const chargedAmount = roundMoney(Number(charge.amount));
+  const currency = String(charge.currency || "").toUpperCase();
+  result.chargeStatus = chargeStatus;
+  result.chargedAmount = chargedAmount;
+  result.currency = currency;
+  if (chargeStatus !== "CAPTURED" && chargeStatus !== "AUTHORIZED") {
+    result.status = "not_captured";
+  } else if (currency && currency !== "BHD") {
+    result.status = "currency_mismatch";
+  } else if (chargedAmount + 0.01 < roundMoney(expectedTotal)) {
+    result.status = "amount_too_low";
+  } else if (Math.abs(chargedAmount - roundMoney(expectedTotal)) > 0.01) {
+    result.status = "amount_mismatch";
+  } else {
+    result.status = "verified";
+  }
+  return result;
+}
+
+async function handleQuote(req, res) {
+  try {
+    const body = req.body || {};
+    const quote = await orderPricing.computeServerQuote(getFirestore(), body, {
+      adminSettings: await getGeneralAdminSettings(),
+      validateDiscount: validateDiscountForCart
+    });
+    return res.json({ success: true, quote: orderPricing.publicQuote(quote) });
+  } catch (error) {
+    console.error("[orderHandler] quote error", error);
+    return res.status(500).json({ error: error.message || "quote_failed" });
+  }
+}
+
 async function orderHandler(req, res) {
 res.set("Access-Control-Allow-Origin", "*");
 res.set("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
@@ -2355,7 +2696,7 @@ if (req.method === "GET") {
 
     return res.json({
       success: true,
-      order: buildPublicTrackingOrder(snapshot.id, snapshot.data() || {})
+      order: buildPublicTrackingOrder(snapshot.id, snapshot.data() || {}, await getGeneralAdminSettings())
     });
   } catch (error) {
     console.error("[orderHandler] trackorder error", error);
@@ -2379,13 +2720,19 @@ try {
   if (postPath === "/inStoreOrder") {
     return await handleInStoreOrder(req, res);
   }
+  if (postPath === "/quote") {
+    return await handleQuote(req, res);
+  }
   if (postPath !== "/createOrder") {
     return res.status(404).json({ error: "not_found" });
   }
 
   const body = req.body || {};
   const db = getFirestore();
+  const adminSettings = await getGeneralAdminSettings();
+  const verificationMode = orderPricing.getPriceVerificationMode();
   const amounts = getNormalizedOrderAmounts(body);
+  const freeShipping = applyFreeShippingToAmounts(amounts, adminSettings);
   const discountResult = await validateDiscountForCart(db, body.discountCode, amounts);
   if (!discountResult.ok) {
     return res.status(400).json({ error: discountResult.error || "discount_invalid" });
@@ -2393,17 +2740,32 @@ try {
   const discountAmount = discountResult.discountAmount;
   const computedTotal = roundMoney(Math.max(0, amounts.subtotal + amounts.shippingCost - discountAmount));
   const clientTotal = roundMoney(Number(body.total));
+  let amountCheck = null;
   if (Math.abs(computedTotal - clientTotal) > 0.02) {
-    return res.status(400).json({
-      error: "total_mismatch",
-      computedTotal,
-      clientTotal
-    });
+    if (freeShipping.freeShippingApplied && clientTotal > computedTotal) {
+      /*
+       * The browser still charged shipping although the cart qualifies for free shipping
+       * (storefront not updated yet). Keep the order (the customer may already have paid)
+       * and flag the difference for a refund.
+       */
+      amountCheck = {
+        status: "client_overpaid_free_shipping",
+        clientTotal,
+        computedTotal,
+        difference: roundMoney(clientTotal - computedTotal)
+      };
+      console.warn("[orderHandler] free shipping not applied by client", amountCheck);
+    } else {
+      return res.status(400).json({
+        error: "total_mismatch",
+        computedTotal,
+        clientTotal
+      });
+    }
   }
 
-  const orderNumber = await allocateCounterValue("orders", 500000);
   const paymentState = String(body.paymentStatus || body.paymentDetails?.status || "").toUpperCase();
-  const paymentStatus = body.paymentStatus ||
+  let paymentStatus = body.paymentStatus ||
     (paymentState === "CAPTURED" || paymentState === "AUTHORIZED" ? "Paid" :
       (paymentState ? "Failed" : "Pending"));
   const paymentReference = body.paymentReference ||
@@ -2411,8 +2773,52 @@ try {
     body.paymentDetails?.reference?.transaction ||
     body.paymentDetails?.id ||
     "";
+
+  /* Server price check: recompute the cart from the database. */
+  let pricingCheck = null;
+  let priceReviewRequired = false;
+  if (verificationMode !== "off") {
+    try {
+      const quote = await orderPricing.computeServerQuote(db, body, {
+        adminSettings,
+        validateDiscount: validateDiscountForCart
+      });
+      pricingCheck = orderPricing.summarizeQuoteForOrder(quote, verificationMode);
+      if (quote.status === "mismatch") {
+        console.warn("[orderHandler] price check mismatch", JSON.stringify(pricingCheck));
+        if (verificationMode === "enforce" && quote.total > clientTotal + orderPricing.TOTAL_TOLERANCE_BHD) {
+          if (paymentStatus !== "Paid") {
+            return res.status(400).json({ error: "price_mismatch", quote: orderPricing.publicQuote(quote) });
+          }
+          priceReviewRequired = true;
+        }
+      }
+    } catch (quoteError) {
+      console.error("[orderHandler] price check error", quoteError);
+      pricingCheck = { mode: verificationMode, status: "error", error: quoteError.message || String(quoteError) };
+    }
+  }
+
+  /* Payment check: confirm the Tap charge server-side instead of trusting the browser. */
+  let paymentCheck = null;
+  const claimsTapPayment = paymentStatus === "Paid" && String(body.paymentMethod || "tap").toLowerCase() === "tap";
+  if (verificationMode !== "off" && claimsTapPayment) {
+    paymentCheck = await verifyTapPaymentForOrder(db, body, computedTotal);
+    if (paymentCheck.status !== "verified") {
+      console.warn("[orderHandler] tap payment check", JSON.stringify(paymentCheck));
+    }
+    const hardFail = ["not_captured", "duplicate_charge", "amount_too_low", "currency_mismatch", "missing_charge_id", "tap_error"];
+    if (verificationMode === "enforce" && hardFail.includes(paymentCheck.status)) {
+      if (paymentCheck.status === "duplicate_charge") {
+        return res.status(409).json({ error: "duplicate_charge", orderId: paymentCheck.duplicateOrderId });
+      }
+      paymentStatus = "Pending";
+      priceReviewRequired = true;
+    }
+  }
+
+  const orderNumber = await allocateCounterValue("orders", 500000);
   const initialOrderStatus = getInitialOrderStatus(paymentStatus);
-  const adminSettings = await getGeneralAdminSettings();
 
   const orderDoc = {
     customer: {
@@ -2454,6 +2860,14 @@ try {
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp()
   };
+  if (body?.paymentDetails?.id) orderDoc.tapChargeId = String(body.paymentDetails.id);
+  if (freeShipping.qualifies) {
+    orderDoc.freeShipping = { applied: true, threshold: freeShipping.threshold, clientShippingCost: freeShipping.clientShippingCost };
+  }
+  if (amountCheck) orderDoc.amountCheck = amountCheck;
+  if (pricingCheck) orderDoc.pricingCheck = pricingCheck;
+  if (paymentCheck) orderDoc.paymentCheck = paymentCheck;
+  if (priceReviewRequired) orderDoc.priceReviewRequired = true;
 
   const docRef = await db.collection("orders").add(orderDoc);
   let inventorySyncStatus = "not_required";
@@ -2669,9 +3083,36 @@ try {
     return res.status(400).json({ error: "Invalid amount" });
   }
 
+  /*
+   * Optional server price check before charging. The storefront can send the same
+   * order payload it later posts to /api/createOrder as `body.order`.
+   */
+  const verificationMode = orderPricing.getPriceVerificationMode();
+  let priceQuote = null;
+  if (verificationMode !== "off") {
+    if (body.order && typeof body.order === "object") {
+      try {
+        priceQuote = await orderPricing.computeServerQuote(getFirestore(), { ...body.order, total: numericAmount }, {
+          validateDiscount: validateDiscountForCart
+        });
+        if (priceQuote.status === "mismatch") {
+          console.warn("[tapPaymentHandler] price check mismatch", JSON.stringify(orderPricing.summarizeQuoteForOrder(priceQuote, verificationMode)));
+          if (verificationMode === "enforce") {
+            return res.status(409).json({ error: "price_mismatch", quote: orderPricing.publicQuote(priceQuote) });
+          }
+        }
+      } catch (quoteError) {
+        console.error("[tapPaymentHandler] price check error", quoteError);
+      }
+    } else if (verificationMode === "enforce") {
+      return res.status(400).json({ error: "order_required" });
+    }
+  }
+
+  const chargeCurrency = String(currency || "BHD").toUpperCase();
   const payload = {
-    amount: numericAmount.toFixed(2),
-    currency: currency || "BHD",
+    amount: formatTapAmount(numericAmount, chargeCurrency),
+    currency: chargeCurrency,
     customer: {
       first_name: customer.first_name || "Customer",
       last_name: customer.last_name || ".",

@@ -5,6 +5,7 @@ import App from './App.jsx';
 import { applyTranslationOverrideEntries, i18n } from './i18n.js';
 import { fetchI18nOverrideEntries } from './services/backendApi.js';
 import './index.css';
+import './styles/cc-base.css';
 
 window.__EZ_I18N__ = i18n;
 
@@ -68,6 +69,9 @@ function TranslationBootstrap() {
 
   useEffect(() => {
     let cancelled = false;
+    // Never hold the first paint for more than a moment: render with the built-in
+    // translations and let the admin overrides re-render the page when they arrive.
+    const failOpen = window.setTimeout(() => { if (!cancelled) setReady(true); }, 450);
     (async () => {
       try {
         const entries = await fetchI18nOverrideEntries();
@@ -77,11 +81,13 @@ function TranslationBootstrap() {
       } catch (err) {
         console.warn('[i18n] Translation overrides load failed', err);
       } finally {
+        window.clearTimeout(failOpen);
         if (!cancelled) setReady(true);
       }
     })();
     return () => {
       cancelled = true;
+      window.clearTimeout(failOpen);
     };
   }, []);
 
@@ -98,7 +104,7 @@ function TranslationBootstrap() {
           color: 'var(--loading-screen-text, #94a3b8)'
         }}
       >
-        …
+        <div className="cc-loader__ring" />
       </div>
     );
   }

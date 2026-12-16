@@ -44,7 +44,7 @@ export function useAdminTheme() {
   return ctx;
 }
 
-/** For login page (outside provider) — same hook shape without requiring provider */
+/** For login page (outside provider) - same hook shape without requiring provider */
 export function useAdminThemeStandalone() {
   const [theme, setThemeState] = useState(readStoredAdminTheme);
 

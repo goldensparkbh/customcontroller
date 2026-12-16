@@ -11,7 +11,7 @@ const RASTER_MIME = new Set([
   "image/avif"
 ]);
 
-/** Longest edge caps — icons are tiny in UI; overlays need alpha PNG as-is. */
+/** Longest edge caps - icons are tiny in UI; overlays need alpha PNG as-is. */
 const PROFILES = {
   configurator_icon: { maxEdge: 360, quality: 80 },
   // Overlays are composited in the configurator; keep original PNG (no webp resize).

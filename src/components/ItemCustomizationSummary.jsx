@@ -1,8 +1,12 @@
 import React from 'react';
 import { i18n } from '../i18n.js';
 import { getItemCustomizationGroups } from '../utils/itemCustomization.js';
+import { optionLabel } from '../pages/configurator/catalog.js';
 
-const ItemCustomizationSummary = ({ item, lang = 'ar', compact = false }) => {
+/* Colour / option names are stored in one language; show the shopper's language when we know the word. */
+const tr = (value, lang) => optionLabel({ name: value }, lang) || value;
+
+const ItemCustomizationSummary = ({ item, lang = 'ar', compact = false, hideHeading = false }) => {
   const t = (key) => (i18n[lang] && i18n[lang][key]) ? i18n[lang][key] : key;
   const partLabels = i18n[lang]?.parts || {};
   const groups = getItemCustomizationGroups(item, partLabels);
@@ -26,9 +30,11 @@ const ItemCustomizationSummary = ({ item, lang = 'ar', compact = false }) => {
 
   return (
     <div style={{ display: 'grid', gap: compact ? '0.55rem' : '0.7rem', marginTop: compact ? '0.6rem' : '0.75rem' }}>
+      {!hideHeading && (
       <div style={{ fontSize: compact ? '0.72rem' : '0.75rem', color: '#8b949e', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
         {t('itemDetailsHeading') || 'Customization details:'}
       </div>
+      )}
 
       {groups.colors.length > 0 && (
         <div style={{ display: 'grid', gap: compact ? '0.28rem' : '0.35rem' }}>
@@ -47,7 +53,7 @@ const ItemCustomizationSummary = ({ item, lang = 'ar', compact = false }) => {
                   }}
                 />
                 <span>
-                  <strong style={{ color: '#e6edf3' }}>{entry.partLabel}:</strong> {entry.value}
+                  <strong style={{ color: '#e6edf3' }}>{entry.partLabel}:</strong> {tr(entry.value, lang)}
                 </span>
               </div>
             ))}
@@ -61,7 +67,7 @@ const ItemCustomizationSummary = ({ item, lang = 'ar', compact = false }) => {
           <div style={bodyStyle}>
             {groups.options.map((entry) => (
               <div key={`option-${entry.partId}-${entry.value}`}>
-                <strong style={{ color: '#e6edf3' }}>{entry.partLabel}:</strong> {entry.value}
+                <strong style={{ color: '#e6edf3' }}>{entry.partLabel}:</strong> {tr(entry.value, lang)}
               </div>
             ))}
           </div>
