@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { fetchArtistCatalog, fetchHomeBanners } from '../services/backendApi.js';
+import { fetchArtistCatalog, fetchHomeBanners, fetchHomeReviews } from '../services/backendApi.js';
 import { getBannerDurationMs } from '../lib/homeBanners.js';
 import { useLang } from '../context/LangContext.jsx';
 import { useCurrency } from '../context/CurrencyContext.jsx';
@@ -11,7 +11,8 @@ import { addShopDesignToCart } from '../utils/shopCart.js';
 import { getActiveDiscount, applyDiscount } from '../lib/pricing.js';
 import Controller3D from '../components/Controller3D.jsx';
 import { getCatalogOnce } from '../lib/catalogOnce.js';
-import Exploded from './home/Exploded.jsx';
+import CtaLabel from '../components/CtaLabel.jsx';
+import { stageSrc } from './configurator/partImages.js';
 import './home/home.css';
 
 const FRONT = '/assets/controller.webp';
@@ -101,7 +102,7 @@ function BannerSlider({ t, lang, money, threshold }) {
     if (/^https?:/i.test(s.link) || s.link.startsWith('#')) {
       return <a className="cc-btn cc-btn--primary hb-cta" href={s.link} target={s.newTab ? '_blank' : undefined} rel={s.newTab ? 'noopener noreferrer' : undefined}>{label}</a>;
     }
-    return <Link className="cc-btn cc-btn--primary hb-cta" to={s.link}>{label}</Link>;
+    return <Link className="cc-btn cc-btn--duo hb-cta" to={s.link}><CtaLabel>{label}</CtaLabel></Link>;
   };
 
   return (
@@ -191,9 +192,10 @@ function useShowcaseColors() {
       picks.forEach((o) => {
         const img = new Image();
         img.decoding = 'async';
-        img.src = o.image;
+        const src = stageSrc(o.image);
+        img.src = src;
         (img.decode ? img.decode() : Promise.resolve()).then(() => {
-          if (alive) setLayers((cur) => (cur.some((c) => c.id === o.id) ? cur : [...cur, { id: o.id, src: o.image, hex: o.hex, name: o.name }]));
+          if (alive) setLayers((cur) => (cur.some((c) => c.id === o.id) ? cur : [...cur, { id: o.id, src, hex: o.hex, name: o.name }]));
         }).catch(() => {});
       });
     }).catch(() => {});
@@ -318,6 +320,45 @@ function ReadySection({ t, lang, money }) {
   );
 }
 
+/* ---------- customer reviews (managed in the admin); the features block shows while there are none ---------- */
+function Stars({ n, label }) {
+  return (
+    <span className="hv-stars" role="img" aria-label={label}>
+      {[1, 2, 3, 4, 5].map((k) => (
+        <svg key={k} viewBox="0 0 24 24" className={k <= n ? 'is-on' : ''} aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8L3.5 9.7l5.9-.9L12 3.5Z" /></svg>
+      ))}
+    </span>
+  );
+}
+
+function ReviewsSection({ t, fallback }) {
+  const [items, setItems] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    fetchHomeReviews().then((d) => alive && setItems(Array.isArray(d?.items) ? d.items : [])).catch(() => alive && setItems([]));
+    return () => { alive = false; };
+  }, []);
+  if (!items) return null;
+  if (!items.length) return fallback;
+  return (
+    <section className="cc-section hv" id="reviews">
+      <div className="cc-container">
+        <p className="cc-kicker">{t('ccReviewsKicker')}</p>
+        <h2 className="cc-h2">{t('ccReviewsTitle')}</h2>
+        <ul className="hv-list">
+          {items.map((r) => (
+            <li key={r.id} className="cc-card hv-card">
+              <Stars n={r.rating} label={t('ccReviewsRating', { n: r.rating })} />
+              <p className="hv-text" dir="auto">{r.text}</p>
+              <p className="hv-by"><strong dir="auto">{r.name}</strong>{r.city && <span dir="auto">{r.city}</span>}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /* ---------- page ---------- */
 export default function HomePage() {
   const { t, lang } = useLang();
@@ -375,9 +416,9 @@ export default function HomePage() {
           <div className="hh-copy cc-reveal">
             <p className="cc-kicker">{t('ccHeroKicker')}</p>
             <h2 className="hh-title">{t('ccHeroTitleA')} <span className="cc-grad-text">{t('ccHeroTitleB')}</span></h2>
-            <p className="cc-lead">{t('ccHeroSub')}</p>
+            <p className="cc-lead hh-lead">{t('ccHeroSub')}</p>
             <div className="hh-actions">
-              <Link to="/configurator" className="cc-btn cc-btn--primary hh-cta">{t('ccHeroCta')}</Link>
+              <Link to="/configurator" className="cc-btn cc-btn--duo hh-cta"><CtaLabel>{t('ccHeroCta')}</CtaLabel></Link>
               <a href="#ready" className="cc-btn cc-btn--ghost">{t('ccHeroCtaAlt')}</a>
             </div>
             <p className="hh-from">{t('ccHeroFrom')} <strong>{money(shop.basePrice)}</strong></p>
@@ -395,8 +436,6 @@ export default function HomePage() {
       </section>
 
       <ReadySection t={t} lang={lang} money={money} />
-
-      <Exploded t={t} lang={lang} />
 
       <section className="cc-section hs">
         <div className="cc-container">
@@ -416,23 +455,28 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="cc-section hw">
-        <div className="cc-container hw-grid">
-          <div className="cc-reveal">
-            <p className="cc-kicker">{t('ccWhyKicker')}</p>
-            <h2 className="cc-h2">{t('ccWhyTitle')}</h2>
-          </div>
-          <div className="hw-cards">
-            {why.map((w, n) => (
-              <div key={w.icon} className="cc-card hw-card cc-reveal" data-delay={String(n % 4)}>
-                <span className="hw-icon"><Icon name={w.icon} /></span>
-                <h3>{w.title}</h3>
-                <p>{w.desc}</p>
+      <ReviewsSection
+        t={t}
+        fallback={(
+          <section className="cc-section hw">
+            <div className="cc-container hw-grid">
+              <div>
+                <p className="cc-kicker">{t('ccWhyKicker')}</p>
+                <h2 className="cc-h2">{t('ccWhyTitle')}</h2>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
+              <div className="hw-cards">
+                {why.map((w, n) => (
+                  <div key={w.icon} className="cc-card hw-card">
+                    <span className="hw-icon"><Icon name={w.icon} /></span>
+                    <h3>{w.title}</h3>
+                    <p>{w.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+      />
 
       <section className="cc-section hf" id="faq">
         <div className="cc-container hf-grid">
@@ -457,7 +501,7 @@ export default function HomePage() {
             <h2 className="cc-h2">{t('ccCtaTitle')}</h2>
             <p className="cc-lead">{t('ccCtaSub')}</p>
           </div>
-          <Link to="/configurator" className="cc-btn cc-btn--primary">{t('ccHeroCta')} <Icon name="arrow" /></Link>
+          <Link to="/configurator" className="cc-btn cc-btn--duo"><CtaLabel>{t('ccHeroCta')}</CtaLabel></Link>
         </div>
       </section>
     </div>

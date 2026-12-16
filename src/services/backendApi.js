@@ -113,6 +113,12 @@ export async function fetchHomeBanners() {
   return res.json();
 }
 
+export async function fetchHomeReviews() {
+  const res = await fetch("/store-api/homepage/reviews");
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
+}
+
 export async function fetchSiteStatus() {
   const res = await fetch("/store-api/site/status");
   if (!res.ok) throw new Error(await readError(res));

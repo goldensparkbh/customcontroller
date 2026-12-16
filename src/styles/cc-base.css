@@ -62,6 +62,21 @@ html[dir="rtl"] .cc-btn { letter-spacing: 0; text-transform: none; font-family: 
 .cc-btn--primary, .cc-btn--blue { background: var(--cc-blue); color: #fff; box-shadow: none; }
 .cc-btn--primary:hover, .cc-btn--blue:hover { background: var(--cc-blue-hover); }
 
+/* main action: the two logo colours, each one solid */
+.cc-btn--duo {
+  --cap: calc(var(--h) - 10px);
+  --h: 58px;
+  gap: 14px; padding-inline: 26px 5px; background: var(--cc-blue); color: #fff;
+}
+.cc-btn--duo:hover { background: var(--cc-blue-hover); }
+.cc-btn__cap {
+  flex: none; display: grid; place-items: center; width: var(--cap); height: var(--cap); border-radius: 50%;
+  background: #d00038; color: #fff; transition: transform .25s ease;
+}
+.cc-btn__cap svg { width: 46%; height: 46%; }
+html[dir="rtl"] .cc-btn__cap svg { transform: scaleX(-1); }
+.cc-btn--duo:hover .cc-btn__cap { transform: scale(1.07); }
+
 .cc-btn--ghost {
   background: transparent; border: 1px solid var(--cc-border-strong); color: var(--cc-text);
 }

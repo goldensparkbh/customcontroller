@@ -417,6 +417,7 @@ const I18N_DEFAULT_SOURCE = {
                 abandonedCarts: "سلات مهجورة",
                 discountCodes: "رموز الخصم",
                 homeBanners: "بانرات الصفحة الرئيسية",
+                homeReviews: "آراء العملاء",
                 settings: "الإعدادات",
                 translations: "النصوص والترجمة"
             },
@@ -434,6 +435,7 @@ const I18N_DEFAULT_SOURCE = {
             abandonedCarts: "سلات تُركت قبل الدفع. يمكنك المتابعة مع العميل دون تغيير المخزون.",
             discountCodes: "أكواد الخصم للمتجر. لا تؤثر على كميات المخزون.",
             homeBanners: "بانرات أعلى الصفحة الرئيسية — قائمة عربية وأخرى إنجليزية.",
+            homeReviews: "آراء العملاء التي تظهر في الصفحة الرئيسية.",
             translations: "نصوص الموقع ولوحة التحكم بالعربية والإنجليزية.",
             settings: "إعدادات عامة: المخزون المنخفض، واتساب، والصيانة."
         },
@@ -452,6 +454,13 @@ const I18N_DEFAULT_SOURCE = {
             showMore: "عرض المزيد",
             resetRow: "استرجاع الافتراضي",
             countShown: "عرض {n} من {total}"
+        },
+        homeReviews: {
+            blurb: "أضف آراء عملائك كما كتبوها. تظهر في الصفحة الرئيسية بالترتيب نفسه، ومن دون آراء مفعّلة يظهر قسم المزايا بدلًا منها.",
+            add: "إضافة رأي", save: "حفظ الآراء", saving: "جاري الحفظ…", saved: "تم حفظ الآراء.",
+            loading: "جاري التحميل…", loadError: "تعذر تحميل الآراء.", saveError: "تعذر حفظ الآراء.", retry: "إعادة المحاولة",
+            empty: "لا توجد آراء بعد.", item: "رأي", enabled: "مفعّل", delete: "حذف", deleteConfirm: "حذف هذا الرأي؟",
+            up: "تحريك لأعلى", down: "تحريك لأسفل", name: "اسم العميل", city: "المدينة أو البلد (اختياري)", rating: "التقييم", text: "نص الرأي"
         },
         homeBanners: {
             blurb: "أدر بانرات التمرير في أعلى الصفحة الرئيسية. القوائم العربية والإنجليزية منفصلة — ارفع صورة، عدّل النص، رتّب، أو عطّل أي بانر.",
@@ -1050,6 +1059,7 @@ const I18N_DEFAULT_SOURCE = {
                 abandonedCarts: "Abandoned carts",
                 discountCodes: "Discount codes",
                 homeBanners: "Homepage banners",
+                homeReviews: "Customer reviews",
                 settings: "Settings",
                 translations: "Copy & translations"
             },
@@ -1067,6 +1077,7 @@ const I18N_DEFAULT_SOURCE = {
             abandonedCarts: "Carts left before payment. Follow up with the customer without changing stock.",
             discountCodes: "Discount codes for the shop. These do not change inventory quantities.",
             homeBanners: "Homepage banners — separate Arabic and English lists.",
+            homeReviews: "Customer reviews shown on the homepage.",
             translations: "Storefront and admin wording in Arabic and English.",
             settings: "General settings: low-stock threshold, WhatsApp, and maintenance."
         },
@@ -1085,6 +1096,13 @@ const I18N_DEFAULT_SOURCE = {
             showMore: "Show more",
             resetRow: "Reset to default",
             countShown: "Showing {n} of {total}"
+        },
+        homeReviews: {
+            blurb: "Add your customers' reviews as they wrote them. They show on the homepage in this order. With no enabled reviews, the features section shows instead.",
+            add: "Add review", save: "Save reviews", saving: "Saving…", saved: "Reviews saved.",
+            loading: "Loading…", loadError: "Could not load reviews.", saveError: "Could not save reviews.", retry: "Try again",
+            empty: "No reviews yet.", item: "Review", enabled: "Enabled", delete: "Delete", deleteConfirm: "Delete this review?",
+            up: "Move up", down: "Move down", name: "Customer name", city: "City or country (optional)", rating: "Rating", text: "Review text"
         },
         homeBanners: {
             blurb: "Manage the sliding banners below the navbar on the homepage. Arabic and English lists are separate — upload images, edit copy, reorder, enable, or delete banners.",

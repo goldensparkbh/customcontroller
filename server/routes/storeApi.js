@@ -374,5 +374,27 @@ module.exports = function createStoreApi(pool) {
     }
   });
 
+  r.get("/homepage/reviews", async (_req, res) => {
+    try {
+      const row = await dao.getRow(pool, "admin_settings/home_reviews");
+      const list = row && row.data && Array.isArray(row.data.items) ? row.data.items : [];
+      res.json({
+        items: list
+          .filter((r) => r && r.enabled !== false && String(r.name || "").trim() && String(r.text || "").trim())
+          .slice(0, 12)
+          .map((r) => ({
+            id: String(r.id || ""),
+            name: String(r.name).trim(),
+            city: String(r.city || "").trim(),
+            text: String(r.text).trim(),
+            rating: Math.min(5, Math.max(1, Math.round(Number(r.rating)) || 5))
+          }))
+      });
+    } catch (err) {
+      console.error("[homepage reviews]", err);
+      res.status(500).json({ error: "reviews_unavailable" });
+    }
+  });
+
   return r;
 };

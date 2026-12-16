@@ -7707,17 +7707,17 @@ body.own-controller-page .add-to-cart-btn.is-place-order .place-order-label {
 
 /* ---------- SHOP ARTISTS PAGES (listing + detail) ---------- */
 body.shop-page-active {
-  background: #1e1e2c;
+  background: #0b0f1a;
   color: #fff;
-  --page-bg: #1e1e2c;
-  --navbar-bg: #1e1e2c;
+  --page-bg: #0b0f1a;
+  --navbar-bg: #0b0f1a;
 }
 
 .shop-page {
   font-family: Inter, Cairo, sans-serif;
   overflow-x: hidden;
   min-height: 100vh;
-  background: #1e1e2c;
+  background: #0b0f1a;
 }
 
 [dir="rtl"] .shop-page {
@@ -7726,29 +7726,31 @@ body.shop-page-active {
 
 .shop-hero {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr);
-  gap: 32px;
+  display: flex;
   align-items: center;
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 56px 40px 28px;
+  min-height: 500px;
+  padding: 48px max(40px, calc(50% - 580px));
   overflow: hidden;
+  background: #010101;
 }
 
-.shop-hero::before {
-  content: "";
+/* a real painted controller behind the text; its own backdrop is the same black */
+.shop-hero-bg {
   position: absolute;
-  inset: -10% 10% auto auto;
-  width: 55%;
-  height: 80%;
-  display: none;
-  pointer-events: none;
+  top: 0;
+  inset-inline-end: max(0px, calc(50% - 700px));
+  height: 100%;
+  width: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  -webkit-mask-image: linear-gradient(#000 78%, transparent 98%);
+  mask-image: linear-gradient(#000 78%, transparent 98%);
 }
 
 .shop-hero-copy {
   position: relative;
   z-index: 1;
+  width: min(520px, 100%);
 }
 
 .shop-kicker {
@@ -7796,7 +7798,7 @@ body.shop-page-active {
 .shop-hero-features svg {
   flex-shrink: 0;
   margin-top: 2px;
-  color: #c9b8ff;
+  color: #1f9bff;
 }
 
 .shop-hero-features strong {
@@ -7811,18 +7813,6 @@ body.shop-page-active {
   margin-top: 2px;
   color: #8d8d9c;
   font-size: 0.75rem;
-}
-
-.shop-hero-visual {
-  position: relative;
-  z-index: 1;
-}
-
-.shop-hero-visual img {
-  width: 100%;
-  display: block;
-  object-fit: contain;
-  filter: drop-shadow(0 24px 48px rgba(80, 40, 160, 0.35));
 }
 
 .shop-toolbar {
@@ -7891,7 +7881,7 @@ body.shop-page-active {
 
 .shop-card {
   position: relative;
-  background: #2b2b3c;
+  background: #121828;
   border-radius: 16px;
   overflow: hidden;
   cursor: pointer;
@@ -8245,7 +8235,7 @@ body.shop-page-active {
   place-items: center;
   border-radius: 50%;
   color: #fff;
-  background: #2b2b3c;
+  background: #121828;
   border: 2px solid #1f9bff;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 18px rgba(0, 0, 0, 0.28);
 }
@@ -8270,7 +8260,19 @@ body.shop-page-active {
 }
 
 @media (max-width: 980px) {
-  .shop-hero,
+  .shop-hero {
+    min-height: 0;
+    padding-top: min(65vw, 500px);
+    padding-bottom: 28px;
+  }
+
+  .shop-hero-bg {
+    inset-inline: 0;
+    width: 100%;
+    height: auto;
+    max-height: 520px;
+  }
+
   .shop-detail,
   .shop-grid,
   .shop-hero-features,

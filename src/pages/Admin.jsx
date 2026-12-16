@@ -17,6 +17,7 @@ import AdminTranslations from './admin/AdminTranslations';
 import AdminAbandonedCarts from './admin/AdminAbandonedCarts';
 import AdminDiscountCodes from './admin/AdminDiscountCodes';
 import AdminHomeBanners from './admin/AdminHomeBanners';
+import AdminHomeReviews from './admin/AdminHomeReviews';
 import AdminStockAlerts from './admin/AdminStockAlerts';
 import AdminPageHeader from './admin/components/AdminPageHeader.jsx';
 import { AdminNavIcon, IconLogout } from './admin/AdminSidebarIcons';
@@ -37,7 +38,7 @@ const AdminDashboard = () => {
         const tabs = [
             'orders', 'invoices', 'payments', 'customers',
             'inventory', 'items', 'parts', 'artistProducts',
-            'abandonedCarts', 'discountCodes', 'homeBanners', 'translations', 'settings'
+            'abandonedCarts', 'discountCodes', 'homeBanners', 'homeReviews', 'translations', 'settings'
         ];
         return tabs.includes(storedTab) ? storedTab : 'orders';
     });
@@ -79,7 +80,8 @@ const AdminDashboard = () => {
             items: [
                 { id: 'abandonedCarts', label: t('admin.sidebar.tabs.abandonedCarts') },
                 { id: 'discountCodes', label: t('admin.sidebar.tabs.discountCodes') },
-                { id: 'homeBanners', label: t('admin.sidebar.tabs.homeBanners') }
+                { id: 'homeBanners', label: t('admin.sidebar.tabs.homeBanners') },
+                { id: 'homeReviews', label: t('admin.sidebar.tabs.homeReviews') }
             ]
         },
         {
@@ -104,6 +106,7 @@ const AdminDashboard = () => {
         abandonedCarts: 'abandonedCarts',
         discountCodes: 'discountCodes',
         homeBanners: 'homeBanners',
+        homeReviews: 'homeReviews',
         translations: 'translations',
         settings: 'settings'
     };
@@ -260,6 +263,7 @@ const AdminDashboard = () => {
                     {activeTab === 'abandonedCarts' && <AdminAbandonedCarts lang={lang} />}
                     {activeTab === 'discountCodes' && <AdminDiscountCodes lang={lang} />}
                     {activeTab === 'homeBanners' && <AdminHomeBanners lang={lang} />}
+                    {activeTab === 'homeReviews' && <AdminHomeReviews lang={lang} />}
                     {activeTab === 'translations' && <AdminTranslations lang={lang} />}
                     {activeTab === 'settings' && <AdminSettings lang={lang} />}
                     </div>
